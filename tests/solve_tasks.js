@@ -7,7 +7,8 @@ for(let round=0;round<25;round++){
     const secret={};Object.values(net.devices).forEach(d=>{if(d.cfg)secret[d.cfg.hostname]=d.cfg.enableSecret;});
     t.goals.forEach((g,gi)=>{
       const d=net.devices[g.dev];
-      if(g.where==='pcip'){const m=g.text.match(/: (\S+), mask (\S+), gateway (\S+)/);d.ip=m[1];d.mask=m[2];d.gw=m[3];return;}
+      if(g.where==='pcip'){const m=g.text.match(/: (\S+), mask (\S+), gateway (\S+)/);d.ip=m[1];d.mask=m[2];d.gw=m[3];
+        const m6=g.text.match(/IPv6 (\S+)\/(\d+), gateway (\S+)/);if(m6){d.ip6=m6[1];d.p6=Number(m6[2]);d.gw6=m6[3];}return;}
       for(let i=0;i<3&&I.pendingPrompt(d);i++)I.run(d,'cisco',net); // consoles that start at the login prompt
       const steps=C.showMe(g,d);
       steps.forEach(c=>{I.run(d,c,net);const p=I.pendingPrompt(d);if(p&&/^Password/.test(p.prompt)&&c==='enable')I.run(d,secret[d.cfg.hostname]||'class',net);});

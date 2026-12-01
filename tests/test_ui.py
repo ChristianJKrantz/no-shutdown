@@ -38,7 +38,10 @@ def _goals(pg):
             import re
             m = re.search(r': (\S+), mask (\S+), gateway (\S+)', g['text'])
             pg.click(f'.tmain .pcpanel:visible .pct button:has-text("IP Configuration")')
-            for k, v in zip(['ip', 'mask', 'gw'], m.groups()): pg.fill(f'#{g["dev"]}-{k}', v)
+            for k, v in zip(['ip', 'mask', 'gw'], m.groups()): pg.fill(f'.tmain .pcpanel:visible input[id$="-{k}"]', v)
+            m6 = re.search(r'IPv6 (\S+)/(\d+), gateway (\S+)', g['text'])
+            if m6:
+                for k, v in zip(['ip6', 'p6', 'gw6'], m6.groups()): pg.fill(f'.tmain .pcpanel:visible input[id$="-{k}"]', v)
             continue
         if pg.locator('.tmain .pcpanel:visible').count():
             pg.click('.tmain .pcpanel:visible .pct button:has-text("Command Prompt")')

@@ -77,13 +77,23 @@ function Terminal(dev,net,onRun){
 }
 /* a PC: IP Configuration form plus a command prompt */
 function PCPanel(pc,net,onChange){
+  const pid=String(pc.name).replace(/[^A-Za-z0-9_-]/g,"-").replace(/^(?=\d)/,"pc"); // a valid HTML id, even for names like 124-1
   const term=Terminal(pc,net,onChange);
-  const f=k=>el('input',{id:`${pc.name}-${k}`,inputmode:'decimal',autocomplete:'off',spellcheck:'false',value:pc[k]||'',placeholder:k==='mask'?'255.255.255.0':'0.0.0.0'});
+  const f=k=>el('input',{id:`${pid}-${k}`,inputmode:'decimal',autocomplete:'off',spellcheck:'false',value:pc[k]||'',placeholder:k==='mask'?'255.255.255.0':'0.0.0.0'});
   const ip=f('ip'),mask=f('mask'),gw=f('gw');
   const form=el('div',{class:'ipform'},el('label',{for:ip.id,text:'IPv4 Address'}),ip,el('label',{for:mask.id,text:'Subnet Mask'}),mask,el('label',{for:gw.id,text:'Default Gateway'}),gw,
     el('div',{class:'dim',style:'grid-column:1/-1;font-size:13px',text:'Changes apply as you type, like Packet Tracer’s Desktop › IP Configuration.'}));
-  const sync=()=>{const v=x=>{const t=x.value.trim();return IOS.ip2n(t)!=null?t:null;};pc.ip=v(ip);pc.mask=IOS.isMask(IOS.ip2n(mask.value.trim()))?mask.value.trim():null;pc.gw=v(gw);if(onChange)onChange();};
-  [ip,mask,gw].forEach(x=>x.addEventListener('input',sync));
+  // IPv6 fields for tasks that need them (address, prefix length, gateway), like Packet Tracer's IPv6 Configuration
+  const v6=pc.v6form?{ip:el('input',{id:`${pid}-ip6`,autocomplete:'off',autocapitalize:'off',spellcheck:'false',value:pc.ip6||'',placeholder:'2001:db8:acad:1::10'}),
+    p:el('input',{id:`${pid}-p6`,inputmode:'numeric',autocomplete:'off',value:pc.p6!=null?String(pc.p6):'64',placeholder:'64'}),
+    gw:el('input',{id:`${pid}-gw6`,autocomplete:'off',autocapitalize:'off',spellcheck:'false',value:pc.gw6||'',placeholder:'fe80::1'})}:null;
+  if(v6){form.insertBefore(el('div',{class:'dim',style:'grid-column:1/-1;font-size:12px;margin-top:6px',text:'IPv6 Configuration'}),form.lastChild);
+    [['IPv6 Address',v6.ip],['Prefix Length',v6.p],['IPv6 Gateway',v6.gw]].forEach(([t,x])=>{form.insertBefore(el('label',{for:x.id,text:t}),form.lastChild);form.insertBefore(x,form.lastChild);});}
+  const v6ok=t=>/^[0-9a-f:]+$/i.test(t)&&t.includes(':')?t.toLowerCase():null;
+  const sync=()=>{const v=x=>{const t=x.value.trim();return IOS.ip2n(t)!=null?t:null;};pc.ip=v(ip);pc.mask=IOS.isMask(IOS.ip2n(mask.value.trim()))?mask.value.trim():null;pc.gw=v(gw);
+    if(v6){let a=v6.ip.value.trim(),p=v6.p.value.trim();const m=a.match(/^(.*?)\s*\/\s*(\d{1,3})$/);if(m){a=m[1];p=m[2];}pc.ip6=v6ok(a);pc.p6=/^\d{1,3}$/.test(p)?Number(p):null;pc.gw6=v6ok(v6.gw.value.trim());}
+    if(onChange)onChange();};
+  [ip,mask,gw,...(v6?[v6.ip,v6.p,v6.gw]:[])].forEach(x=>x.addEventListener('input',sync));if(v6){pc.p6=pc.p6!=null?pc.p6:64;}
   const bIP=el('button',{class:'on',type:'button',text:'IP Configuration'}),bCmd=el('button',{type:'button',text:'Command Prompt'});
   const show=w=>{form.hidden=w!=='ip';term.root.hidden=w!=='cmd';bIP.classList.toggle('on',w==='ip');bCmd.classList.toggle('on',w==='cmd');if(w==='cmd')term.focus();};
   bIP.onclick=()=>show('ip');bCmd.onclick=()=>show('cmd');
@@ -238,6 +248,7 @@ const Tasks=(()=>{
     add(side,el('div',{class:'row',style:'justify-content:space-between'},el('span',{class:'dim mono',style:'font-size:12px',text:T.level.toUpperCase()}),el('button',{class:'btn small ghost',type:'button',text:'← All tasks',onclick:()=>{setURL('');try{history.replaceState(null,'',location.pathname+'?tab=tasks');}catch(e){}list();}})),
       el('h2',{text:T.title}),el('p',{html:t.intro}),id==='scenario'?el('button',{class:'btn small',type:'button',text:'← Part 1: subnetting and the Addressing Table',onclick:()=>{const p=t.params||{};go('lab',{lab:{kind:'lab',base:p.lab,hosts:p.hosts,r1:p.r1,r2:p.r2}});}})
         :id==='subnet-ipv4'?el('button',{class:'btn small',type:'button',text:'← Part 1: the subnetting scheme and the Addressing Table',onclick:()=>{const p=t.params||{};const h=String(p.hosts||'').split(',').map(Number);go('lab',{lab:{kind:'sub',base:p.subnet,a:h[0],b:h[1],spare:p.spare}});}})
+        :id==='final-practice'?el('button',{class:'btn small',type:'button',text:'← Part 1: subnetting and the Addressing Table',onclick:()=>{const p=t.params||{};const h=String(p.hosts||'').split(',').map(Number);go('lab',{lab:{kind:'final',base:p.final,a:h[0],b:h[1]}});}})
         :id==='vlsm-scenario'?el('button',{class:'btn small',type:'button',text:'← Parts 1–2: VLSM design and the Addressing Table',onclick:()=>{const p=t.params||{};go('lab',{lab:{kind:'vlsm',base:p.vlsm,hosts:String(p.hosts||'').split(',').map(Number)}});}}):null);
     if(t.given)side.append(el('table',{class:'given'},...t.given.map(([k,v])=>el('tr',null,el('td',{text:k}),el('td',{class:'v',text:v})))));
     const tableEl=!t.table?null:(el('details',{open:!matchMedia('(max-width:900px)').matches},el('summary',{class:'dim mono',style:'cursor:pointer;font-size:12px',text:'ADDRESSING TABLE'}),el('div',{class:'tablewrap'},el('table',{class:'given'},el('tr',null,...(t.tableHead||['Device','Interface','IP address','Mask','Note']).map(h=>el('th',{text:h}))),...t.table.map(r=>el('tr',null,...r.map((c,i)=>el('td',{class:i>=2?'v':'',text:c}))))))));
@@ -492,16 +503,16 @@ const NDLab=(()=>{
 /* ---------------- Packet Tracer lab: Part 1 (subnetting + Addressing Table) here, Part 2 = the scenario task ---------------- */
 const Lab=(()=>{
   // two labs: 11.7.5 Subnetting Scenario (kind 'lab') and 11.9.3 VLSM Design (kind 'vlsm'), each with its own parts
-  const KINDS={lab:{name:'11.7.5 Subnetting Scenario',parts:LAB.LABPARTS,task:'scenario',cfg:'Part 2'},vlsm:{name:'11.9.3 VLSM Design',parts:LAB.VLSMPARTS,task:'vlsm-scenario',cfg:'Part 3'},sub:{name:'11.5.5 Subnet an IPv4 Network',parts:LAB.SUBPARTS,task:'subnet-ipv4',cfg:'Part 2'},nd:{name:'9.3.4 IPv6 Neighbor Discovery',parts:{all:'All'},special:true}};
+  const KINDS={lab:{name:'11.7.5 Subnetting Scenario',parts:LAB.LABPARTS,task:'scenario',cfg:'Part 2'},vlsm:{name:'11.9.3 VLSM Design',parts:LAB.VLSMPARTS,task:'vlsm-scenario',cfg:'Part 3'},sub:{name:'11.5.5 Subnet an IPv4 Network',parts:LAB.SUBPARTS,task:'subnet-ipv4',cfg:'Part 2'},nd:{name:'9.3.4 IPv6 Neighbor Discovery',parts:{all:'All'},special:true},final:{name:'Final Skills Exam (practice)',parts:LAB.FINALPARTS,task:'final-practice',cfg:'Part 2'}};
   let q=null,pr=null,k=0,miss=[],first=0,justDone=-1,done=false,msg='',msgCls='',hintN=0,keep=null,tries=[],shown=[];
   let kind=store.get('ns_labkind','lab');if(!KINDS[kind])kind='lab';
-  const parts=Object.assign({lab:store.get('ns_labpart','all'),vlsm:'all',sub:'all'},store.get('ns_labparts',{}));let part;
+  const parts=Object.assign({lab:store.get('ns_labpart','all'),vlsm:'all',sub:'all',final:'all'},store.get('ns_labparts',{}));let part;
   const setKind=kd=>{kind=kd;part=parts[kind];if(!KINDS[kind].parts[part])part='all';};setKind(kind);
   const root=()=>$('#v-lab'),ipStr=LAB.ipStr,oct=LAB.oct;
-  const asParams=L=>kind==='vlsm'?{vlsm:ipStr(L.base),hosts:L.hosts.join(',')}:kind==='sub'?{subnet:ipStr(L.base),hosts:`${L.a},${L.b}`,spare:L.spare}:{lab:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
-  const fixedOf=L=>kind==='vlsm'?{kind:'vlsm',base:ipStr(L.base),hosts:L.hosts.slice()}:kind==='sub'?{kind:'sub',base:ipStr(L.base),a:L.a,b:L.b,spare:L.spare}:{kind:'lab',base:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
+  const asParams=L=>kind==='final'?{final:ipStr(L.base),hosts:`${L.a},${L.b}`}:kind==='vlsm'?{vlsm:ipStr(L.base),hosts:L.hosts.join(',')}:kind==='sub'?{subnet:ipStr(L.base),hosts:`${L.a},${L.b}`,spare:L.spare}:{lab:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
+  const fixedOf=L=>kind==='final'?{kind:'final',base:ipStr(L.base),a:L.a,b:L.b}:kind==='vlsm'?{kind:'vlsm',base:ipStr(L.base),hosts:L.hosts.slice()}:kind==='sub'?{kind:'sub',base:ipStr(L.base),a:L.a,b:L.b,spare:L.spare}:{kind:'lab',base:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
   function setURL(){try{const u=new URL(location.href);u.search='';u.searchParams.set('tab','lab');if(pr)Object.entries(asParams(q.L)).forEach(([a,b])=>u.searchParams.set(a,b));history.replaceState(null,'',u.toString());}catch(e){}}
-  function load(fixed){if(kind==='nd'&&!(fixed&&fixed.kind&&fixed.kind!=='nd')){render();return;}if(fixed&&fixed.kind&&KINDS[fixed.kind]&&fixed.kind!==kind){setKind(fixed.kind);store.set('ns_labkind',kind);}if(fixed&&!fixed.base)fixed=null;pr=fixed||null;q=kind==='vlsm'?LAB.genVlsmLab(fixed||null,part):kind==='sub'?LAB.genSubLab(fixed||null,part):LAB.genLab(fixed||null,part);k=0;miss=q.fields.map(()=>false);tries=q.fields.map(()=>0);shown=q.fields.map(()=>false);first=0;justDone=-1;done=false;msg='';hintN=0;setURL();render();}
+  function load(fixed){if(kind==='nd'&&!(fixed&&fixed.kind&&fixed.kind!=='nd')){render();return;}if(fixed&&fixed.kind&&KINDS[fixed.kind]&&fixed.kind!==kind){setKind(fixed.kind);store.set('ns_labkind',kind);}if(fixed&&!fixed.base)fixed=null;pr=fixed||null;q=kind==='final'?LAB.genFinalLab(fixed||null):kind==='vlsm'?LAB.genVlsmLab(fixed||null,part):kind==='sub'?LAB.genSubLab(fixed||null,part):LAB.genLab(fixed||null,part);k=0;miss=q.fields.map(()=>false);tries=q.fields.map(()=>0);shown=q.fields.map(()=>false);first=0;justDone=-1;done=false;msg='';hintN=0;setURL();render();}
   function start(fixed){if(fixed&&fixed.kind==='nd'){setKind('nd');store.set('ns_labkind','nd');render();return;}if(kind==='nd'&&!(fixed&&fixed.kind)){render();return;}if(fixed||!q)load(fixed);else render();}
   const ipCell=v=>`<span class="ipf">${ipStr(v)}</span><span class="ips">.${oct(v,3)}</span>`;
   // the tables fill in as you answer (same layout as the lab handout)
@@ -541,6 +552,13 @@ const Lab=(()=>{
     const fld=(lab,id,ph,mode)=>el('label',{},lab,el('input',{id,placeholder:ph,autocomplete:'off',spellcheck:'false',inputmode:mode}));
     const sel=(lab,id)=>el('label',{},lab,el('select',{id},...[1,2,3].map(v=>el('option',{value:v,text:v,selected:v===2}))));
     const m=el('div',{class:'own-msg',id:'labOwnMsg'});
+    if(kind==='final'){
+      const go4=el('button',{class:'btn primary',type:'button',text:'Load lab',onclick:()=>{const r=LAB.finalFrom($('#labNet').value,$('#labA').value,$('#labB').value);
+        if(r.err){m.textContent=r.err;m.className='own-msg bad';return;}box.hidden=true;load(r);}});
+      box.append(el('p',{class:'dim',text:'Set the /24 and how many hosts each LAN needs. Lab 124 gets the first subnet, Lab 214 the one right after it.'}),
+        el('div',{class:'own-row'},fld('Network','labNet','192.168.1.0','decimal'),fld('Lab 124 hosts','labA','126','numeric'),fld('Lab 214 hosts','labB','62','numeric'),go4,
+          el('button',{class:'btn small ghost',type:'button',text:'Use the handout’s numbers',onclick:()=>{$('#labNet').value='192.168.1.0';$('#labA').value='126';$('#labB').value='62';go4.click();}})),m);
+      $$('input',box).forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go4.click();}}));$('#labNet').focus();return;}
     if(kind==='sub'){
       const go3=el('button',{class:'btn primary',type:'button',text:'Load lab',onclick:()=>{const r=LAB.subFrom($('#labNet').value,$('#labA').value,$('#labB').value,$('#labS').value);
         if(r.err){m.textContent=r.err;m.className='own-msg bad';return;}box.hidden=true;load(r);}});
@@ -561,8 +579,8 @@ const Lab=(()=>{
     $$('#labNet,#labHosts',box).forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();goBtn.click();}}));$('#labNet').focus();
   }
   function print(key){
-    const PRINT=kind==='vlsm'?LAB.printVlsmHTML:kind==='sub'?LAB.printSubHTML:LAB.printLabHTML;
-    const area=$('#printArea');area.innerHTML=`<div class="pp-title"><h2>Packet Tracer: ${kind==='vlsm'?'VLSM Design and Implementation':kind==='sub'?'Subnet an IPv4 Network':'Subnetting Scenario'}</h2><div>Name ______________________ &nbsp; Date ____________</div></div>${PRINT(q,1,false)}${key?`<div class="pp-key"><div class="pp-title"><h2>Answer key</h2></div>${PRINT(q,1,true)}</div>`:''}`;
+    const PRINT=kind==='final'?LAB.printFinalHTML:kind==='vlsm'?LAB.printVlsmHTML:kind==='sub'?LAB.printSubHTML:LAB.printLabHTML;
+    const area=$('#printArea');area.innerHTML=`<div class="pp-title"><h2>${kind==='final'?'Final Skills Exam (practice)':'Packet Tracer: '+(kind==='vlsm'?'VLSM Design and Implementation':kind==='sub'?'Subnet an IPv4 Network':'Subnetting Scenario')}</h2><div>Name ______________________ &nbsp; Date ____________</div></div>${PRINT(q,1,false)}${key?`<div class="pp-key"><div class="pp-title"><h2>Answer key</h2></div>${PRINT(q,1,true)}</div>`:''}`;
     document.body.classList.add('printing');const off=()=>{document.body.classList.remove('printing');area.textContent='';removeEventListener('afterprint',off);};addEventListener('afterprint',off);
     try{window.print();}catch(e){}if(!('onafterprint' in window))setTimeout(off,500);
   }
@@ -680,7 +698,7 @@ const Path=(()=>{
       ol.append(li);});
     root.append(ol,
       el('p',{class:'pl-note',text:'Each unit starts with a short lesson. A drill session with 80% right on the first try adds a bar and unlocks the next unit, and the unit comes back for review later so it sticks. A checkpoint task then puts the commands to work on a simulated device.'}),
-      el('div',{class:'pl-free'},el('div',{class:'pl-kicker',text:'After the path'}),el('p',{class:'dim',text:'The Packet Tracer labs (subnetting, VLSM, connecting a router, IPv6 Neighbor Discovery) use everything above.'}),
+      el('div',{class:'pl-free'},el('div',{class:'pl-kicker',text:'After the path'}),el('p',{class:'dim',text:'The Packet Tracer labs (subnetting, VLSM, connecting a router, IPv6 Neighbor Discovery) and the final exam practice use everything above.'}),
         el('button',{type:'button',class:'btn',id:'plLabs',text:'Open the Packet Tracer labs',onclick:()=>{setTab('lab');go('lab');}})));
   }
   function setTab(v){try{history.replaceState(null,'',location.pathname+(v==='path'?'':'?tab='+v));}catch(e){}}
@@ -740,6 +758,7 @@ const Path=(()=>{
 
 /* ---------------- start: ?tab=… or ?task=…(&lab=…&hosts=…&r1=…&r2=…) ---------------- */
 function subParams(sp){const h=String(sp.get('hosts')||'').slice(0,20).split(',');const r=LAB.subFrom(String(sp.get('subnet')||'').slice(0,40),h[0],h[1],String(sp.get('spare')||'').slice(0,4));return r.err?undefined:{subnet:r.base,hosts:`${r.a},${r.b}`,spare:r.spare};}
+function finalUrl(sp){const h=String(sp.get('hosts')||'').slice(0,20).split(',');const r=LAB.finalFrom(String(sp.get('final')||'').slice(0,40),h[0],h[1]);return r.err?undefined:{final:r.base,hosts:`${r.a},${r.b}`};}
 function vlsmParams(sp){const r=LAB.vlsmFrom(String(sp.get('vlsm')||'').slice(0,40),String(sp.get('hosts')||'').slice(0,40));return r.err?undefined:{vlsm:r.base,hosts:r.hosts.join(',')};}
 function labParams(sp){
   const lab=sp.get('lab'),hosts=sp.get('hosts'),r1=sp.get('r1'),r2=sp.get('r2');if(!lab)return undefined;
@@ -751,8 +770,9 @@ function labParams(sp){
 renderStats();
 (()=>{let sp;try{sp=new URLSearchParams(location.search);}catch(e){sp=new URLSearchParams('');}
   const task=sp.get('task'),tab=sp.get('tab');
-  if(task&&CS.TASKS.some(x=>x.id===task))go('tasks',{id:task,params:task==='scenario'?labParams(sp):task==='vlsm-scenario'?vlsmParams(sp):task==='subnet-ipv4'?subParams(sp):task==='connect-router'&&sp.has('a')?{a:sp.get('a'),b:sp.get('b'),c:sp.get('c'),w:sp.get('w')}:undefined});
+  if(task&&CS.TASKS.some(x=>x.id===task))go('tasks',{id:task,params:task==='scenario'?labParams(sp):task==='vlsm-scenario'?vlsmParams(sp):task==='subnet-ipv4'?subParams(sp):task==='final-practice'?finalUrl(sp):task==='connect-router'&&sp.has('a')?{a:sp.get('a'),b:sp.get('b'),c:sp.get('c'),w:sp.get('w')}:undefined});
   else if(sp.has('subnet')&&!task){const p=subParams(sp);go('lab',{lab:p?{kind:'sub',base:p.subnet,a:Number(p.hosts.split(',')[0]),b:Number(p.hosts.split(',')[1]),spare:p.spare}:{kind:'sub'}});}
+  else if(sp.has('final')&&!task){const p=finalUrl(sp);go('lab',{lab:p?{kind:'final',base:p.final,a:Number(p.hosts.split(',')[0]),b:Number(p.hosts.split(',')[1])}:{kind:'final'}});}
   else if(sp.has('vlsm')&&!task){const p=vlsmParams(sp);go('lab',{lab:p?{kind:'vlsm',base:p.vlsm,hosts:p.hosts.split(',').map(Number)}:{kind:'vlsm'}});}
   else if(sp.get('lab')==='nd'&&!task){go('lab',{lab:{kind:'nd'}});}
   else if(sp.has('lab')&&!task){const p=labParams(sp);go('lab',p?{lab:{kind:'lab',base:p.lab,hosts:p.hosts,r1:p.r1,r2:p.r2}}:undefined);}
