@@ -636,6 +636,131 @@ function printSubHTML(q,num,key){
     <p class="pp-note">Part 2: on CustomerRouter set the enable secret Class123, console password Cisco123 and hostname, address and enable G0/0 and G0/1, and save. Address both switches’ VLAN 1 with a default gateway, and both PCs. Part 3: ping each PC’s gateway, then PC-A to PC-B.</p></section>`;
 }
 
+/* ---------------- Final Skills Exam (practice) ----------------
+   The ITN practice skills assessment: STCM router, two LANs (Lab 124 and Lab 214). Subnet a /24 so the first subnet
+   fits Lab 124's hosts and the second, right after it, fits Lab 214's, each wasting the fewest addresses. Then fill in
+   the Addressing Table by the handout's rules: the router takes the last usable address, the switch the one below it,
+   the hosts the first and fifth usable. Part 2 (configure and test, IPv4 and IPv6) is the "final-practice" task. */
+const FINALPARTS={all:'Part 1'};
+const V6GW={A:'fe80::a',B:'fe80::b'};
+function finalPlan(base,a,b){
+  const pa=32-hostBits(a),pb=32-hostBits(b),sa=2**(32-pa),sb=2**(32-pb);
+  const sub=(net,p,s,name,H,ifc,sw,h1,h5,ll,v6)=>({net,p,mask:maskOf(p),first:net+1,last:net+s-2,bc:net+s-1,name,H,ifc,sw,h1,h5,ll,v6});
+  const A=sub(base,pa,sa,'Lab 124',a,'G0/0','Lab-124','124-1','124-5',V6GW.A,'2001:db8:acad:a::'),B=sub((base+sa)>>>0,pb,sb,'Lab 214',b,'G0/1','Lab-214','214-1','DNS Server',V6GW.B,'2001:db8:acad:b::');
+  const rows=[];[A,B].forEach(l=>{rows.push({dev:'STCM',ifc:l.ifc,role:'rtr',link:l,ip:l.last});rows.push({dev:l.sw,ifc:'VLAN 1',role:'sw',link:l,ip:l.last-1,gw:l.last});
+    rows.push({dev:l.h1,ifc:'NIC',role:'h1',link:l,ip:l.first,gw:l.last});rows.push({dev:l.h5,ifc:'NIC',role:'h5',link:l,ip:l.first+4,gw:l.last});});
+  return {kind:'final',base,a,b,A,B,lans:[A,B],rows};
+}
+function finalFits(a,b){return a>=6&&b>=6&&a>=b&&a<=126&&2**hostBits(a)+2**hostBits(b)<=256;}
+function finalFrom(netRaw,aRaw,bRaw){
+  const b0=parseIP(String(netRaw||'').trim().replace(/\/24$/,''));
+  if(b0==null||oct(b0,3)!==0)return {err:'The network must be a /24 that ends in .0, like 192.168.1.0.'};
+  const f=oct(b0,0);if(f===0||f===127||f>=224)return {err:'Use a normal unicast network (first octet 1–223, not 127).'};
+  const [a,b]=[aRaw,bRaw].map(x=>String(x||'').trim());
+  if(![a,b].every(x=>/^\d{1,3}$/.test(x)))return {err:'Hosts for Lab 124 and Lab 214 must be whole numbers.'};
+  const A=Number(a),B=Number(b);
+  if(A<6||B<6)return {err:'Each LAN needs at least 6 hosts (the fifth usable address has to fit).'};
+  if(B>A)return {err:'Lab 124 is the first, larger subnet: give it at least as many hosts as Lab 214.'};
+  if(!finalFits(A,B))return {err:`${A} hosts needs a /${32-hostBits(A)} and ${B} needs a /${32-hostBits(B)}. Together they don’t fit in a /24.`};
+  return {kind:'final',base:ipStr(b0),a:A,b:B};
+}
+function finalRandom(){
+  const big=Math.random()<.7,a=big?R(65,126):R(33,62),b=big?R(33,62):R(17,30);
+  return {kind:'final',base:Math.random()<.6?`192.168.${R(0,255)}.0`:`10.${R(0,255)}.${R(0,255)}.0`,a,b};
+}
+function genFinalLab(fixed){
+  const part='all',fx=fixed&&fixed.base?fixed:finalRandom();
+  const L=finalPlan(parseIP(fx.base),fx.a,fx.b),{base,A,B,rows}=L,P=a=>ipStr(a).replace(/\d+$/,'');
+  const fields=[],add=f=>fields.push(f);
+  [A,B].forEach((l,i)=>{const w=`Step 1 · ${i?'Second':'First'} subnet · ${l.name} LAN`;
+    add({key:'snet',l,type:'cidr',pre:P(l.net),label:`${l.name} LAN needs ${l.H} host addresses, wasting the fewest. ${i?'It starts right after the first subnet. ':''}Subnet address and prefix?`,where:w,answer:{ip:l.net,p:l.p}});
+    add({key:'smask',l,type:'ip',pre:'255.255.255.',label:`${l.name} LAN: subnet mask in dotted decimal`,where:w,answer:l.mask});
+    add({key:'sfirst',l,type:'ip',pre:P(l.first),label:`${l.name} LAN: first usable host address`,where:w,answer:l.first});
+    add({key:'slast',l,type:'ip',pre:P(l.last),label:`${l.name} LAN: last usable (highest) host address`,where:w,answer:l.last});});
+  const ROLE={rtr:'last usable (highest) address',sw:'second to last address (second highest)',h1:'first usable address',h5:'fifth usable address'};
+  rows.forEach(r=>{const w=`Step 2 · Addressing Table · ${r.link.name}`;
+    add({key:'aip',r,type:'ip',pre:P(r.ip),label:`${r.dev} ${r.ifc}: the ${ROLE[r.role]} in the ${r.link.name} subnet`,where:w,answer:r.ip});
+    if(r.role==='h5'){add({key:'agw',l:r.link,type:'ip',pre:P(r.link.last),label:`IPv4 default gateway for every device on the ${r.link.name} LAN`,where:w,answer:r.link.last});
+      add({key:'v6gw',l:r.link,type:'choice',options:[`${r.link.v6}1`,r.link.ll,'fe80::1','::'],label:`IPv6 default gateway for the hosts on the ${r.link.name} LAN (the handout says to use the router’s link-local)`,where:w,answer:r.link.ll});}});
+  // ---------- feedback ----------
+  const subOf=u=>u>=A.net&&u<=A.bc?A:u>=B.net&&u<=B.bc?B:null;
+  const why=l=>`${l.H} hosts needs ${hostBits(l.H)} host bits (2<sup>${hostBits(l.H)}</sup> − 2 = ${2**hostBits(l.H)-2}), so the prefix is 32 − ${hostBits(l.H)} = ${G('/'+l.p)}.`;
+  function dCidr(f,v){const c=parseCIDR(v),l=f.l;if(c&&c.ip===l.net&&c.p===l.p)return null;
+    if(!c)return `Write it as address/prefix, like ${M(P(l.net)+'0/26')}. ${why(l)}`;
+    if(c.p!==l.p){if(c.p<l.p)return `/${c.p} fits, but wastes addresses: a longer prefix still fits ${l.H} hosts. ${why(l)}`;return `/${c.p} gives only ${Math.max(0,2**(32-c.p)-2)} hosts, fewer than ${l.H}. ${why(l)}`;}
+    if(l===B&&c.ip===base)return `That’s the first subnet. The second one starts at the first subnet’s broadcast + 1: ${G(ipStr(l.net))}.`;
+    if(l===B)return `The first subnet is ${ipStr(A.net)}/${A.p}, a block of ${2**(32-A.p)}, so the second starts ${2**(32-A.p)} later: ${G(ipStr(l.net))}.`;
+    return `The first subnet starts at the network you were given: ${G(ipStr(l.net))}.`;}
+  function dIP(f,v){const u=parseIP(v);if(u===f.answer)return null;if(u==null)return badEntry(v,'ip');
+    const l=f.l||(f.r&&f.r.link);
+    if(f.key==='smask'){const how=`/${l.p} = ${l.p-24} ones in the 4th octet: ${G(ipStr(l.mask))}.`;if(oct(u,3)===2**(32-l.p))return `${oct(u,3)} is the block size, not the mask. ${how}`;return how;}
+    if(f.key==='sfirst'){if(u===l.net)return `That’s the subnet address, which no device can use. The first usable is one more: ${G(ipStr(l.first))}.`;return `The first usable is the subnet address + 1: ${G(ipStr(l.first))}.`;}
+    if(f.key==='slast'){if(u===l.bc)return `That’s the broadcast address. The last usable is one less: ${G(ipStr(l.last))}.`;return `The broadcast is ${ipStr(l.bc)} (the next subnet minus 1), so the last usable is ${G(ipStr(l.last))}.`;}
+    if(f.key==='agw')return u===l.last-1?`That’s the switch. The gateway is STCM’s ${l.ifc}, the last usable address: ${G(ipStr(l.last))}.`:`The gateway is STCM’s ${l.ifc} on that LAN: ${G(ipStr(l.last))}.`;
+    if(f.key==='aip'){const r=f.r,s=subOf(u),rule=`The ${ROLE[r.role]} in ${ipStr(l.net)}/${l.p}: ${G(ipStr(f.answer))}.`;
+      if(s&&s!==l)return `${ipStr(u)} is in the ${s.name} subnet, but ${r.dev} is on ${l.name}. ${rule}`;
+      if(u===l.bc||u===l.net)return `That’s the ${u===l.net?'subnet':'broadcast'} address, which no device can use. ${rule}`;
+      if(r.role==='h5'&&u===l.first+5)return `Count from the first usable: .${oct(l.first,3)} is the 1st, so the 5th is 4 more. ${rule}`;
+      if(r.role==='sw'&&u===l.last)return `That’s the router’s address. The switch takes the one below it. ${rule}`;
+      return rule;}
+    return null;}
+  function dChoice(f,v){if(v===f.answer)return null;const l=f.l;
+    if(v===`${l.v6}1`)return `That’s STCM’s global address on ${l.ifc}. It would work, but the handout says to use the router’s <b>link-local</b> address (${G(l.ll)}).`;
+    if(v==='fe80::1')return `That’s a common link-local, but STCM’s ${l.ifc} is set to ${G(l.ll)} in the Addressing Table.`;
+    return `IPv6 hosts use their router’s link-local address as the gateway. STCM’s ${l.ifc} is ${G(l.ll)}.`;}
+  const diag=x=>fields.map((f,i)=>{const v=x[i];if(f.type==='cidr')return dCidr(f,v);if(f.type==='choice')return dChoice(f,v);return dIP(f,v);});
+  // ---------- hints ----------
+  const walk=()=>{const st=[];fields.forEach((f,i)=>{const fin=o=>st.push(Object.assign({f:i,tip:''},o));const l=f.l||(f.r&&f.r.link);
+    switch(f.key){
+      case 'snet':fin({q:`Find the fewest host bits h with 2<sup>h</sup> − 2 ≥ ${l.H}. The prefix is 32 − h.${l===B?` It starts right after ${ipStr(A.net)}/${A.p} ends.`:' It starts at the network you were given.'}`,tip:'Hosts per prefix: /25 = 126, /26 = 62, /27 = 30, /28 = 14, /29 = 6.'});break;
+      case 'smask':fin({q:`Add the place values of the ${l.p-24} ones in the 4th octet (128, 64, 32, 16, 8, 4, 2, 1).`,tip:'Mask ladder: /25 = 128, /26 = 192, /27 = 224, /28 = 240, /29 = 248.'});break;
+      case 'sfirst':fin({q:'The first usable is the subnet address + 1.'});break;
+      case 'slast':fin({q:`The broadcast is the subnet address + ${2**(32-l.p)} − 1. The last usable is one below the broadcast.`});break;
+      case 'aip':fin({q:`${f.r.dev} gets the ${ROLE[f.r.role]} in ${l.name} (${ipStr(l.first)} to ${ipStr(l.last)} are usable).`});break;
+      case 'agw':fin({q:`The gateway is STCM’s interface on that LAN, ${l.ifc}.`});break;
+      case 'v6gw':fin({q:`The handout: “Use the router’s interface link-local address as the IPv6 default gateway.” Check STCM’s ${l.ifc} rows.`});break;
+    }});return st;};
+  // ---------- tables, worked answers ----------
+  const subTable=`<table class="sol chartsol"><tr><th>LAN</th><th>Subnet</th><th>Mask</th><th>Usable</th><th>Broadcast</th></tr>${[A,B].map(l=>`<tr><td>${l.name}</td><td class="mono">${ipStr(l.net)}/${l.p}</td><td class="mono">${ipStr(l.mask)}</td><td class="mono">${ipStr(l.first)} – ${ipStr(l.last)}</td><td class="mono">${ipStr(l.bc)}</td></tr>`).join('')}</table>`;
+  const v6row=r=>r.role==='rtr'?`${r.link.v6}1/64, ${r.link.ll} link-local`:r.role==='sw'?'':`${r.link.v6}${r.role==='h1'?(r.link===A?'10':'150'):(r.link===A?'50':'175')}/64`;
+  const addrTable=rs=>`<table class="sol chartsol"><tr><th>Device</th><th>Interface</th><th>IPv4 address</th><th>Mask</th><th>Gateway</th><th>IPv6</th></tr>${rs.map(r=>`<tr><td>${r.dev}</td><td>${r.ifc}</td><td class="mono">${ipStr(r.ip)}</td><td class="mono">${ipStr(r.link.mask)}</td><td class="mono">${r.gw!=null?ipStr(r.gw)+(r.role==='sw'?'':' · '+r.link.ll):'N/A'}</td><td class="mono">${v6row(r)}</td></tr>`).join('')}</table>`;
+  const explain=`<p><b>Step 1.</b> ${A.name}: ${A.H} hosts fits a <b>/${A.p}</b>. ${B.name}: ${B.H} hosts fits a <b>/${B.p}</b>, starting where the first subnet ends.</p>${subTable}<p><b>Step 2.</b> The router takes the last usable address, the switch the one below it, the hosts the first and fifth usable. Hosts use STCM’s link-local as their IPv6 gateway.</p>${addrTable(rows)}`;
+  const scen=`Practice skills assessment. Subnet <b class="big">${ipStr(base)}/24</b>, wasting the fewest addresses:<ul class="lab-req"><li>the <b>first</b> subnet provides <b>${A.H}</b> host addresses, for the <b>Lab 124</b> LAN</li><li>the <b>second</b> subnet provides <b>${B.H}</b> host addresses, for the <b>Lab 214</b> LAN</li></ul>Then fill in the Addressing Table: STCM gets the last usable address, the switch the second highest, and the hosts the first and fifth usable. IPv6 addresses are given; hosts use STCM’s link-local (${V6GW.A} or ${V6GW.B}) as their IPv6 gateway.`;
+  const topo=`<svg class="topo" viewBox="0 0 640 170" role="img" aria-label="Topology: 124-1 and 124-5 on Lab-124 switch to STCM G0/0; 214-1 and DNS Server on Lab-214 switch to STCM G0/1">
+    <line class="tl" x1="320" y1="40" x2="170" y2="80"/><line class="tl" x1="320" y1="40" x2="470" y2="80"/>
+    <text class="tt" x="240" y="52" text-anchor="end">G0/0</text><text class="tt" x="400" y="52">G0/1</text>
+    <rect class="tsw" x="120" y="74" width="100" height="24" rx="4"/><text class="tn" x="170" y="90" text-anchor="middle">Lab-124</text>
+    <rect class="tsw" x="420" y="74" width="100" height="24" rx="4"/><text class="tn" x="470" y="90" text-anchor="middle">Lab-214</text>
+    <line class="tl" x1="150" y1="98" x2="110" y2="134"/><line class="tl" x1="190" y1="98" x2="230" y2="134"/><line class="tl" x1="450" y1="98" x2="410" y2="134"/><line class="tl" x1="490" y1="98" x2="530" y2="134"/>
+    <rect class="tpc" x="80" y="134" width="60" height="26" rx="3"/><text class="tn" x="110" y="151" text-anchor="middle">124-1</text>
+    <rect class="tpc" x="200" y="134" width="60" height="26" rx="3"/><text class="tn" x="230" y="151" text-anchor="middle">124-5</text>
+    <rect class="tpc" x="380" y="134" width="60" height="26" rx="3"/><text class="tn" x="410" y="151" text-anchor="middle">214-1</text>
+    <rect class="tpc" x="490" y="134" width="80" height="26" rx="3"/><text class="tn" x="530" y="151" text-anchor="middle">DNS Server</text>
+    <circle class="trt" cx="320" cy="40" r="20"/><text class="tn" x="320" y="44" text-anchor="middle">R</text><text class="tn" x="348" y="22">STCM</text></svg>`;
+  function sheet(ctx){
+    const {end,cur,miss,justDone,ipCell}=ctx,done=j=>j<end,cls=j=>`${miss[j]?' miss':''}${j===justDone?' pop':''}`,upto=Math.max(end-1,cur);
+    const val=j=>{const g=fields[j];return g.type==='ip'?ipCell(g.answer):g.type==='cidr'?`${ipStr(g.answer.ip)}/${g.answer.p}`:String(g.answer);};
+    const cell=j=>j==null||j<0?'':done(j)?`<span class="fs-cv${cls(j)}">${val(j)}</span>`:j===cur?'<span class="fs-cur">?</span>':'';
+    const find=(key,pred)=>{const j=fields.findIndex(g=>g.key===key&&(!pred||pred(g)));return j<0?null:j;};
+    const out=[];
+    const subRows=[A,B].filter(l=>find('snet',g=>g.l===l)<=upto);
+    if(subRows.length)out.push(`<div class="fs-sec">Subnets</div><div class="tablewrap"><table class="fs-chart"><tr><th>LAN</th><th>Subnet</th><th>Mask</th><th>First</th><th>Last</th></tr>${subRows.map(l=>`<tr><td class="fs-rl">${l.name}</td>${['snet','smask','sfirst','slast'].map(k=>`<td>${cell(find(k,g=>g.l===l))}</td>`).join('')}</tr>`).join('')}</table></div>`);
+    const rs=rows.filter(r=>find('aip',g=>g.r===r)<=upto);
+    if(rs.length)out.push(`<div class="fs-sec">Addressing Table</div><div class="tablewrap"><table class="fs-chart"><tr><th>Device</th><th>Interface</th><th>IPv4</th><th>Gateway</th><th>IPv6 gateway</th></tr>${rs.map(r=>`<tr><td class="fs-rl">${r.dev}</td><td>${r.ifc}</td><td>${cell(find('aip',g=>g.r===r))}</td><td>${r.role==='rtr'?'<span class="dim">N/A</span>':cell(find('agw',g=>g.l===r.link))}</td><td>${r.role==='rtr'||r.role==='sw'?'<span class="dim">N/A</span>':cell(find('v6gw',g=>g.l===r.link))}</td></tr>`).join('')}</table></div>`);
+    return out.length?`<div class="fsheet">${out.join('')}</div>`:'';
+  }
+  return {kind:'final',part,L,fields,title:'Final Skills Exam (practice)',prompt:`${scen}${topo}`,diag,walk,explain,sheet,subTable,addrTable,params:{final:ipStr(base),hosts:`${A.H},${B.H}`}};
+}
+function printFinalHTML(q,num,key){
+  const L=q.L,v=x=>key?ipStr(x):'';
+  return `<section class="pp pp-lab"><div class="pp-head"><b>Practice exam ${num}</b><span class="pp-given">${ipStr(L.base)}/24</span></div>
+    <p class="pp-intro">Subnet ${ipStr(L.base)}/24, wasting the fewest addresses: the first subnet provides ${L.A.H} hosts (Lab 124), the second ${L.B.H} hosts (Lab 214).</p>
+    <table class="pp-chart pp-addr"><tr><th>LAN</th><th>Subnet/prefix</th><th>Mask</th><th>First usable</th><th>Last usable</th></tr>${L.lans.map(l=>`<tr><td>${l.name}</td><td>${key?ipStr(l.net)+'/'+l.p:''}</td><td>${v(l.mask)}</td><td>${v(l.first)}</td><td>${v(l.last)}</td></tr>`).join('')}</table>
+    <h4>Addressing Table</h4><table class="pp-chart pp-addr"><tr><th>Device</th><th>Interface</th><th>IPv4 address</th><th>Subnet mask</th><th>Default gateway</th></tr>${L.rows.map(r=>`<tr><td>${r.dev}</td><td>${r.ifc}</td><td>${v(r.ip)}</td><td>${v(r.link.mask)}</td><td>${key?(r.gw!=null?ipStr(r.gw)+(r.role==='sw'?'':' / '+r.link.ll):'N/A'):''}</td></tr>`).join('')}</table>
+    <p class="pp-note">Rules: the router takes the last usable address, the switch the second highest, the hosts the first and fifth usable. IPv6 gateways are the router’s link-local (fe80::a, fe80::b).</p>
+    <p class="pp-note">Part 2: address STCM (IPv4, IPv6, link-local, ipv6 unicast-routing) and the hosts; hostnames, enable secret Enablepass, service password-encryption, banner “Keep Out”, min-length 10 (router), console password Lineconpass; SSH on Lab-124 (cisco.com, 1024-bit keys, version 2, sshadmin / sshpassword, login local, SSH only), its SVI and gateway; ping each gateway; save.</p></section>`;
+}
+
 // typed answers: an IP field shows its first three octets, so a bare last octet (".33" or "33") is enough
 function expand(f,raw){if(!f||!f.pre||raw==null)return raw;
   if(f.type==='cidr'){const m=String(raw).trim().match(/^\.?(\d{1,3})(\s*\/\s*\d{1,2})?$/);return m?f.pre+m[1]+(m[2]||''):raw;}
@@ -652,6 +777,6 @@ function isRight(f,v){
 const show=f=>f.type==='ip'?ipStr(f.answer):f.type==='cidr'?cidr(f.answer.ip,f.answer.p):f.type==='multi'?f.answer.join(', '):String(f.answer);
 // the hint steps for each question: walk() lists steps in order, and a step with f closes question f
 function hintsFor(q){const out=q.fields.map(()=>[]);let buf=[];q.walk().forEach(s=>{buf.push(s);if(s.f!=null){out[s.f]=buf;buf=[];}});return out;}
-const api={LABPARTS,VLSMPARTS,SUBPARTS,genSubLab,subFrom,printSubHTML,subPlan,labFrom,vlsmFrom,genLab,genVlsmLab,printLabHTML,printVlsmHTML,vlsmPlan,hostBits,topoSVG,expand,isRight,show,hintsFor,ipStr,oct,parseIP,bin8,esc,isBlank};
+const api={LABPARTS,VLSMPARTS,SUBPARTS,FINALPARTS,genFinalLab,finalFrom,printFinalHTML,finalPlan,genSubLab,subFrom,printSubHTML,subPlan,labFrom,vlsmFrom,genLab,genVlsmLab,printLabHTML,printVlsmHTML,vlsmPlan,hostBits,topoSVG,expand,isRight,show,hintsFor,ipStr,oct,parseIP,bin8,esc,isBlank};
 if(typeof module!=='undefined')module.exports=api;else window.LAB=api;
 })();

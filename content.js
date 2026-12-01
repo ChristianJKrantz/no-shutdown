@@ -192,6 +192,8 @@ const TASKS=[
   build(p){return subnetTask(p);}},
  {id:'vlsm-scenario',title:'VLSM Design, Part 3',level:'Packet Tracer lab',skills:'R1 LANs with different masks · switch VLAN 1 + gateway · PC settings · verify',
   build(p){return vlsmScenario(p);}},
+ {id:'final-practice',title:'Final Skills Exam (practice), Part 2',level:'Practice exam',skills:'IPv4 + IPv6 addressing · ipv6 unicast-routing · basic settings · SSH · save',
+  build(p){return finalTask(p);}},
 ];
 
 /* the Cisco "Subnetting Scenario" lab (11.7.5), Part 2: same addressing rules as Subnet Sprint's lab mode */
@@ -286,6 +288,7 @@ const HELPW={
   'min-length':'Require a minimum password length.','block-for':'Block logins for a while after too many failed tries.','exec-timeout':'Log idle sessions out after a set time.',
   'erase start':'Erase the startup configuration from NVRAM.','delete':'Delete the VLAN database file from flash.','reload':'Restart the device.',
   'show version':'Look at <code>show version</code>.','config-register':'Set the configuration register.','show flash':'List the files in flash.',
+  'ipv6 address':'Give the interface its global IPv6 address and prefix.','ipv6 link-local':'Set the interface’s link-local address by hand.','ipv6 unicast-routing':'Turn on IPv6 routing (routers don’t forward IPv6 until you do).',
   'show ip int brief':'Check the interfaces with <code>show ip interface brief</code>.','show run':'Check the running configuration.','show interfaces':'Look at <code>show interfaces</code>.','show ip route':'Look at the routing table.',
   'ipconfig':'Check the PC’s settings with <code>ipconfig</code>.'};
 function helpSteps(goal,d,t){
@@ -295,6 +298,7 @@ function helpSteps(goal,d,t){
   const ph=(c,id)=>{
     if(id==='description')return 'description <text>';if(id==='banner motd')return 'banner motd #<message>#';
     let o=' '+c+' ';
+    o=o.replace(/(\s)([0-9a-f]*:[0-9a-f:]+)(\/\d{1,3})?(?=\s)/gi,(m,sp,a,pl)=>sp+(/^fe80:/i.test(a)?'<link-local address>':pl?'<IPv6 address>/<prefix>':'<IPv6 address>'));
     o=o.replace(/(\s)(\d{1,3}(?:\.\d{1,3}){3})(?=[\s/])/g,(m,sp,a)=>sp+(I.isMask(a)&&/^255\./.test(a)?'<subnet mask>':id==='ip default-gateway'?'<gateway address>':'<address>'));
     given.slice().sort((a,b)=>String(b[1]).length-String(a[1]).length).forEach(([k,v])=>{o=o.split(' '+v+' ').join(` <${k.toLowerCase()}> `);});
     return o.trim();};
@@ -375,6 +379,82 @@ function subnetTask(p){
     table,tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,params:{subnet:ip(base),hosts:hs.join(','),spare}};
 }
 
+// Final Skills Exam (practice), Part 2: the ITN practice skills assessment. Address STCM (IPv4, IPv6, link-local,
+// ipv6 unicast-routing) and the four hosts, test each host's IPv4 and IPv6 gateway, give all three devices the basic
+// settings, set up SSH on Lab-124, then save. The handout's fixed passwords and IPv6 addresses; the IPv4 network is
+// the one from Part 1 (new each time unless it comes from there).
+const x6=s=>{s=String(s||'').trim().toLowerCase().split('/')[0];if(!/^[0-9a-f:]+$/.test(s)||!s.includes(':')||(s.match(/::/g)||[]).length>1)return null;
+  const [h,t]=s.split('::'),H=h?h.split(':'):[],TL=t!=null&&t?t.split(':'):[];const z=8-H.length-TL.length;if(t==null?H.length!==8:z<1)return null;
+  const all=[...H,...Array(t==null?0:z).fill('0'),...TL];return all.every(x=>/^[0-9a-f]{1,4}$/.test(x))?all.map(x=>parseInt(x,16).toString(16)).join(':'):null;};
+const pfx6=s=>{const x=x6(s);return x?x.split(':').slice(0,4).join(':'):null;};
+function finalParams(p){
+  const ok=p&&I.ip2n(p.final||'')!=null&&(I.ip2n(p.final)&255)===0,hs=String(p&&p.hosts||'').split(',').map(Number);
+  const hb=H=>{let h=2;while(2**h-2<H)h++;return h;};
+  if(ok&&hs.length===2&&hs.every(h=>h>=6&&h<=126)&&hs[0]>=hs[1]&&2**hb(hs[0])+2**hb(hs[1])<=256)return {final:p.final,hosts:hs};
+  return {final:'192.168.1.0',hosts:[126,62]};
+}
+function finalTask(p){
+  const P=finalParams(p),ip=x=>I.n2ip(x>>>0),hb=H=>{let h=2;while(2**h-2<H)h++;return h;};
+  const base=I.ip2n(P.final),sa=2**hb(P.hosts[0]),sb=2**hb(P.hosts[1]),mk=s=>I.n2ip((0xFFFFFFFF-(s-1))>>>0);
+  const lan=(net,s,ifc,short,sw,hosts,ll,v6)=>({net,mask:mk(s),gw:ip(net+s-2),swip:ip(net+s-3),ifc,short,sw,ll,v6,hosts:hosts.map(([n,k,h6])=>({n,ip:ip(net+k),v6:v6+h6}))});
+  const A=lan(base,sa,'GigabitEthernet0/0','G0/0','Lab-124',[['124-1',1,'10'],['124-5',5,'50']],'fe80::a','2001:db8:acad:a::');
+  const B=lan(base+sa,sb,'GigabitEthernet0/1','G0/1','Lab-214',[['214-1',1,'150'],['DNS Server',5,'175']],'fe80::b','2001:db8:acad:b::');
+  const LANS=[A,B],HOSTS=LANS.flatMap(l=>l.hosts.map(h=>Object.assign({lan:l},h)));
+  const R=I.newDevice('router','STCM',{gig:['0/0','0/1']});R.cfg.hostname='Router';
+  const devs={STCM:R};LANS.forEach(l=>{devs[l.sw]=I.newDevice('switch',l.sw);devs[l.sw].cfg.hostname='Switch';l.hosts.forEach(h=>{devs[h.n]=I.newDevice('pc',h.n);devs[h.n].v6form=true;});});
+  const net={devices:devs,links:[]},d=x=>net.devices[x],lanOf=n=>LANS.find(l=>l.hosts.some(h=>h.n===n));
+  // IPv6 reachability: a host reaches its router's link-local or global address on its own LAN, and the far LAN through
+  // the router once ipv6 unicast-routing is on and both hosts point at their router's link-local
+  const rIf=l=>{const x=R.cfg.ifaces[l.ifc];return x&&!x.shutdown?x:null;};
+  const rGl=l=>{const x=rIf(l);return x?(x.ipv6||[]).filter(a=>/\/64$/.test(a)).map(x6):[];};
+  const onLan=(h,l)=>{const x=rIf(l);return !!x&&x6(h.ip6)!=null&&h.p6===64&&(x.ipv6||[]).some(a=>pfx6(a)===pfx6(h.ip6)&&/\/64$/.test(a));};
+  const viaGw=(h,l)=>onLan(h,l)&&x6(h.gw6)!=null&&x6(h.gw6)===x6(rIf(l).ll);
+  net.ping6=(src,dst)=>{const D=x6(dst);if(!D)return false;
+    if(src.type==='router'){const tgt=Object.values(devs).find(x=>x.type==='pc'&&x6(x.ip6)===D);if(tgt)return onLan(tgt,lanOf(tgt.name));return LANS.some(l=>rGl(l).includes(D));}
+    if(src.type!=='pc')return false;const L=lanOf(src.name);if(!L)return false;
+    if(D.startsWith('fe80:'))return onLan(src,L)&&x6(rIf(L).ll)===D;
+    if(rGl(L).includes(D))return onLan(src,L);
+    const other=LANS.find(l=>l!==L);
+    if(rGl(other).includes(D))return viaGw(src,L)&&!!rIf(other)&&R.cfg.v6route?'remote':false;
+    const tgt=Object.values(devs).find(x=>x.type==='pc'&&x6(x.ip6)===D);if(!tgt)return false;const TL=lanOf(tgt.name);
+    if(TL===L)return onLan(src,L)&&onLan(tgt,L);
+    return viaGw(src,L)&&viaGw(tgt,TL)&&R.cfg.v6route?'remote':false;};
+  const ping6ed=(x,a)=>(x.pings||[]).some(p=>p.ok&&x6(p.ip)===x6(a));
+  const sw=x=>d(x).cfg,S124=d('Lab-124');
+  const table=[...LANS.flatMap(l=>[['STCM',l.short,l.gw,l.mask,'N/A'],['STCM',l.short,`${l.v6}1/64`,'','N/A'],['STCM',l.short,`${l.ll} link-local`,'','N/A']]),
+    ...LANS.map(l=>[l.sw,'VLAN 1',l.swip,l.mask,l.gw]),
+    ...HOSTS.flatMap(h=>[[h.n,'NIC',h.ip,h.lan.mask,h.lan.gw],[h.n,'NIC',`${h.v6}/64`,'',h.lan.ll]])];
+  const DEVS=[['STCM','STCM'],['Lab-124','Lab-124'],['Lab-214','Lab-214']];
+  const goals=[
+    G1('STCM: turn on IPv6 routing (ipv6 unicast-routing)','STCM','config',['ipv6 unicast-routing'],()=>!!R.cfg.v6route),
+    ...LANS.map(l=>G1(`STCM ${l.short}: ${l.gw} ${l.mask}, ${l.v6}1/64, link-local ${l.ll}, turned on`,'STCM',`if:${l.ifc}`,
+      [`interface ${l.short.toLowerCase()}`,`ip address ${l.gw} ${l.mask}`,`ipv6 address ${l.v6}1/64`,`ipv6 address ${l.ll} link-local`,'no shutdown'],
+      ()=>{const x=R.cfg.ifaces[l.ifc];return has(R,l.ifc,l.gw,l.mask)&&up(R,l.ifc)&&(x.ipv6||[]).some(a=>x6(a)===x6(l.v6+'1')&&/\/64$/.test(a))&&x6(x.ll)===x6(l.ll);})),
+    ...HOSTS.map(h=>G1(`${h.n}: ${h.ip}, mask ${h.lan.mask}, gateway ${h.lan.gw} · IPv6 ${h.v6}/64, gateway ${h.lan.ll}`,h.n,'pcip',[],
+      ()=>{const x=d(h.n);return x.ip===h.ip&&x.mask===h.lan.mask&&x.gw===h.lan.gw&&x6(x.ip6)===x6(h.v6)&&x.p6===64&&x6(x.gw6)===x6(h.lan.ll);})),
+    ...HOSTS.map(h=>G1(`Test: from ${h.n}, ping its IPv4 gateway (${h.lan.gw}) and IPv6 gateway (${h.lan.ll})`,h.n,'pc',[`ping ${h.lan.gw}`,`ping ${h.lan.ll}`],
+      ()=>pinged(d(h.n),h.lan.gw)&&ping6ed(d(h.n),h.lan.ll))),
+    ...DEVS.map(([k,n])=>G1(`Name the ${k==='STCM'?'router':'switch'} ${n}`,k,'config',[`hostname ${n}`],()=>sw(k).hostname===n)),
+    ...DEVS.map(([k])=>G1(`${k}: enable secret Enablepass, and encrypt every password (service password-encryption)`,k,'config',['enable secret Enablepass','service password-encryption'],()=>sw(k).enableSecret==='Enablepass'&&sw(k).spe)),
+    ...DEVS.map(([k])=>G1(`${k}: banner “Keep Out”`,k,'config',['banner motd #Keep Out#'],()=>/^\s*keep out\s*$/i.test(sw(k).banner||''))),
+    G1('STCM: passwords must be at least 10 characters','STCM','config',['security passwords min-length 10'],()=>R.cfg.minLen===10),
+    ...DEVS.map(([k])=>G1(`${k}: console password Lineconpass, required at login`,k,'line:con',['line console 0','password Lineconpass','login'],()=>lineOK(sw(k).lines.con,'Lineconpass'))),
+    G1(`Lab-124 VLAN 1: ${A.swip} ${A.mask}, turned on`,'Lab-124','if:Vlan1',['interface vlan 1',`ip address ${A.swip} ${A.mask}`,'no shutdown'],()=>has(S124,'Vlan1',A.swip,A.mask)&&up(S124,'Vlan1')),
+    G1(`Lab-124 default gateway: ${A.gw}`,'Lab-124','config',[`ip default-gateway ${A.gw}`],()=>S124.cfg.defaultGw===A.gw),
+    G1('Lab-124: domain name cisco.com','Lab-124','config',['ip domain-name cisco.com'],()=>S124.cfg.domain==='cisco.com'),
+    G1('Lab-124: generate 1024-bit RSA keys','Lab-124','config',['crypto key generate rsa','1024'],()=>S124.cfg.rsaBits===1024),
+    G1('Lab-124: SSH version 2','Lab-124','config',['ip ssh version 2'],()=>S124.cfg.sshVer===2),
+    G1('Lab-124: user sshadmin with the encrypted password sshpassword','Lab-124','config',['username sshadmin secret sshpassword'],()=>{const u=S124.cfg.users.sshadmin;return !!u&&u.pw==='sshpassword'&&u.secret;}),
+    G1('Lab-124 VTY lines: log in with the local username, SSH only','Lab-124','line:vty',['line vty 0 15','login local','transport input ssh'],()=>S124.cfg.lines.vty.login==='local'&&S124.cfg.lines.vty.transport==='ssh'),
+    G1(`Verify: from 124-1, SSH to Lab-124 (${A.swip}) as sshadmin`,'124-1','pc',[`ssh -l sshadmin ${A.swip}`,'sshpassword'],()=>(d('124-1').sshOK||[]).some(x=>x.ip===A.swip&&x.user==='sshadmin')),
+    ...DEVS.map(([k])=>G1(`${k}: save the running configuration to the startup configuration`,k,'priv',['copy running-config startup-config',''],()=>saved(d(k)))),
+  ];
+  return {net,tabs:['STCM','Lab-124','Lab-214',...HOSTS.map(h=>h.n)],
+    intro:`The practice skills assessment, on ${ip(base)}/24 (Lab 124 needs ${P.hosts[0]} hosts, Lab 214 ${P.hosts[1]}). Address STCM and the hosts for IPv4 and IPv6, test each host’s gateways, give the router and both switches their basic settings, set up SSH on Lab-124, then save. Hosts use STCM’s link-local address as their IPv6 gateway.`,
+    given:[['Enable secret','Enablepass'],['Console password','Lineconpass'],['Banner','Keep Out'],['Minimum password length (router)','10'],['Domain name','cisco.com'],['RSA modulus','1024'],['SSH username','sshadmin'],['SSH password','sshpassword']],
+    table,tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,params:{final:P.final,hosts:P.hosts.join(',')}};
+}
+
 // 10.3.4 Connect a Router to a LAN: read show output, address and describe four router interfaces, save, verify.
 // The handout's fixed addresses; R1 and R2 already run OSPF over their serial link, so routes appear as LANs come up.
 // 10.3.4 with new addresses and MACs each time, so the answers are found on the routers, not copied from a key
@@ -434,6 +514,6 @@ function connectRouter(p){
       ['R2','G0/0',`${L3}.1`,'255.255.255.0','N/A'],['R2','G0/1',`${L4}.1`,'255.255.255.0','N/A'],['R2','S0/0/0',W2,'255.255.255.252','N/A'],
       ...pcs.map(([n,a,g])=>[n,'NIC',a,'255.255.255.0',g])],tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,questions};
 }
-const C={DRILLS,IDNAME,TASKS,CHEAT,scenario,vlsmScenario,subnetTask,connectRouter,pick,R,navTo,showMe,helpSteps};
+const C={DRILLS,IDNAME,TASKS,CHEAT,scenario,vlsmScenario,subnetTask,connectRouter,finalTask,finalParams,x6,pick,R,navTo,showMe,helpSteps};
 if(typeof module!=='undefined'&&module.exports)module.exports=C;else root.CS=C;
 })(typeof window!=='undefined'?window:globalThis);
