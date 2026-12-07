@@ -41,7 +41,9 @@ with sync_playwright() as pw:
     for _ in range(pg.evaluate("NS.Path.UNITS[0].learn.length")): pg.click('#plNext')
     a=pg.evaluate("NS.Path.UNITS[0].check.a"); wrong=[k for k in range(3) if k!=a][0]
     ok(pg.is_hidden('#plNext'),'the quick check can’t be skipped')
-    pg.click(f'.pl-opt[data-k="{wrong}"]'); ok('Not that one' in pg.inner_text('#plWhy'),'a wrong pick points back to the lesson')
+    pg.click(f'.pl-opt[data-k="{wrong}"]')
+    ok(pg.inner_text('#plWhy') == pg.evaluate('NS.Path.UNITS[0].check.tip') and pg.is_hidden('#plNext'),
+       'a wrong pick gives a clue for the current question and keeps drills locked')
     pg.click(f'.pl-opt[data-k="{a}"]'); pg.click('#plNext')
     ok(pg.is_visible('#v-drills') and pg.is_visible('.pl-run') and pg.locator('#drillTopic').count()==0,'drills start inside the path, without the topic picker')
     ok(pg.evaluate("NS.Drills.cur.dr.g")=='Modes','the drills are the unit’s own topic')

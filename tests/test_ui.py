@@ -72,7 +72,8 @@ with sync_playwright() as pw:
     ok('a wrong command shows the IOS error', 'Invalid input' in pg.text_content('#dfb'))
     ok('a miss resets the streak and counts in accuracy', pg.text_content('#sAcc') == '0%' and pg.text_content('#sStreak') == '0')
     pg.click('.dacts button:has-text("Hint")')
-    ok('the drill hint shows the command’s shape, not the values', '<' in (pg.text_content('#dfb .ans') or '') or pg.text_content('.dacts button:nth-child(2)') == 'Show answer')
+    ok('the first hint gives the clue for this drill and leaves the answer behind Show answer',
+       pg.evaluate('NS.Drills.cur.dr.hint') in pg.text_content('#dfb') and pg.get_by_role('button', name='Show answer').is_visible())
     pg.click('button:has-text("Show answer")'); ans = pg.text_content('#dfb .ans')
     ok('Show answer shows the command', len(ans) > 3)
     pg.fill('#din', ans); pg.press('#din', 'Enter'); ok('typing the shown answer is accepted', '✓ Correct' in pg.text_content('#dfb'))
