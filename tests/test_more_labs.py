@@ -43,6 +43,7 @@ with sync_playwright() as pw:
       t.goals.forEach(g=>{if(g.check(t.net)||g.where==='pcip')return;const d=t.net.devices[g.dev];
         for(let i=0;i<6&&NS.IOS.pendingPrompt(d);i++)NS.IOS.run(d,'cisco',t.net);
         NS.CS.showMe(g,d).forEach(s=>{NS.IOS.run(d,s,t.net);const p=NS.IOS.pendingPrompt(d);if(p&&s==='enable')NS.IOS.run(d,sec[d.cfg.hostname]||'class',t.net);});});})()""")
+    cmd(pg, '')  # Refresh the visible checklist after setting up the devices directly.
     question_link = pg.locator('#nextgoal .task-question-link')
     ok(question_link.inner_text() == pg.locator('#tquestions .tq-t').first.inner_text(),
        'the console shows the first unanswered question once the configuration goals are done')
