@@ -29,7 +29,7 @@ The header is one line: the name, and a book button for the cheat sheet. The sec
 ### Learning path (start here)
 A fresh visit opens on the **Path**: eight units in the order you'd learn them on a real device. Modes, first-time setup, passwords, interfaces, checking your work, saving and resetting, SSH, then hardening logins. One big button always shows what to do next.
 
-- **Learn, then check.** Each unit opens with a short lesson (a few screens with a sample console) and ends in a quick check you have to get right before the drills start. A wrong pick sends you back to the lesson.
+- **Learn, then check.** Each unit opens with a short lesson and a sample console. The quick check gives a clue after a wrong choice. Pick the correct answer to start the drills.
 - **Drill to mastery.** A session is 5–6 drills from that unit's topic, with new values every time. A drill you miss comes back at the end.
 - **Signal bars.** 80% right on the first try (no hint, no answer shown) adds a bar (up to five) and unlocks the next unit. Each bar waits longer before the unit is due for review: 1, 3, 7, 16, then 35 days.
 - **Checkpoints.** Once a unit's drills are done, its checkpoint task puts the commands together on a simulated device (Basic router setup after Passwords, Router interfaces and Switch management after Interfaces, and so on). The path ticks it off when the task is finished.
@@ -47,13 +47,13 @@ One job at a time: the drill names a task ("Give this interface the address 192.
 - **Wrong answers get the real error**: the `^` marker under the bad word, `% Incomplete command`, or `% Ambiguous command`, plus a note when it's a common mistake (a `/24` instead of a dotted mask, `ip default gateway` without the dash, a config command typed at `R1#`).
 - **A real command that does the wrong thing** gets told what it would do instead.
 - 45 drills in 8 topics: Modes, Basic setup, Passwords, Interfaces, SSH, Security, Save & reset, Verify. Pick a topic or mix them all. Values are random every time, and missed drills come back a few questions later.
-- **Hint** first shows the command's shape with the values left as placeholders (`ip address <address> <mask>`); only then does it become **Show answer**. Either one ends the streak, scores nothing, and brings the drill back a few questions later.
+- **Hint** gives a clue or shows the command format with placeholders such as `ip address <address> <mask>`. Use **Show answer** to see the complete command. Using help ends the streak and adds the command to the review queue.
 - Streak, best streak and accuracy are shown at the top of each drill and saved in your browser. The Tasks tab shows how many tasks you've finished.
 
 ![Feedback on a mistyped command in the command console](docs/drills.png)
 
 ### Tasks
-Fourteen multi-step configurations, each with a checklist of goals that tick off as you meet them. The goals check the device's actual state, so any order and any valid spelling works.
+Fourteen multi-step configurations with goals that check the device's state as you work. The console shows the next unfinished goal and, when there are questions, links to the next unanswered one. On phones, the goal sits above the command input and stays in view when the keyboard opens.
 
 | Task | What you configure |
 |---|---|
@@ -170,7 +170,7 @@ python3 -m http.server
 node tests/test_ios.js        # the IOS simulator: modes, errors, help, passwords, saving, ping, SSH (82 checks)
 node tests/solve_tasks.js     # solves every task 25 times with fresh values using its own Show me steps,
                               # and checks every drill answer and shortcut is accepted
-python3 tests/test_layout.py  # header, cheat-sheet button, Tasks badge, bottom tab bar
+python3 tests/test_layout.py  # navigation, cheat sheet, and task goals with a reduced mobile viewport
 python3 tests/test_path.py    # the learning path: lesson gate, first-try scoring, unlocks, checkpoints, every unit, phones
 python3 tests/test_ui.py      # browser tests with Playwright: drills, completing all fourteen tasks by typing,
                               # lab links and bad values, phone layout, and typed HTML staying text

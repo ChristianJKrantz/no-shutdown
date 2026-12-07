@@ -82,7 +82,7 @@ function PCPanel(pc,net,onChange){
   const f=k=>el('input',{id:`${pid}-${k}`,inputmode:'decimal',autocomplete:'off',spellcheck:'false',value:pc[k]||'',placeholder:k==='mask'?'255.255.255.0':'0.0.0.0'});
   const ip=f('ip'),mask=f('mask'),gw=f('gw');
   const form=el('div',{class:'ipform'},el('label',{for:ip.id,text:'IPv4 Address'}),ip,el('label',{for:mask.id,text:'Subnet Mask'}),mask,el('label',{for:gw.id,text:'Default Gateway'}),gw,
-    el('div',{class:'dim',style:'grid-column:1/-1;font-size:13px',text:'Changes apply as you type, like Packet Tracer’s Desktop › IP Configuration.'}));
+    el('div',{class:'dim',style:'grid-column:1/-1;font-size:13px',text:'Changes apply as you type. Use dotted decimal for the IPv4 subnet mask.'}));
   // IPv6 fields for tasks that need them (address, prefix length, gateway), like Packet Tracer's IPv6 Configuration
   const v6=pc.v6form?{ip:el('input',{id:`${pid}-ip6`,autocomplete:'off',autocapitalize:'off',spellcheck:'false',value:pc.ip6||'',placeholder:'2001:db8:acad:1::10'}),
     p:el('input',{id:`${pid}-p6`,inputmode:'numeric',autocomplete:'off',value:pc.p6!=null?String(pc.p6):'64',placeholder:'64'}),
@@ -95,8 +95,8 @@ function PCPanel(pc,net,onChange){
     if(onChange)onChange();};
   [ip,mask,gw,...(v6?[v6.ip,v6.p,v6.gw]:[])].forEach(x=>x.addEventListener('input',sync));if(v6){pc.p6=pc.p6!=null?pc.p6:64;}
   const bIP=el('button',{class:'on',type:'button',text:'IP Configuration'}),bCmd=el('button',{type:'button',text:'Command Prompt'});
-  const show=w=>{form.hidden=w!=='ip';term.root.hidden=w!=='cmd';bIP.classList.toggle('on',w==='ip');bCmd.classList.toggle('on',w==='cmd');if(w==='cmd')term.focus();};
-  bIP.onclick=()=>show('ip');bCmd.onclick=()=>show('cmd');
+  const show=(w,focus=false)=>{form.hidden=w!=='ip';term.root.hidden=w!=='cmd';bIP.classList.toggle('on',w==='ip');bCmd.classList.toggle('on',w==='cmd');if(w==='cmd'&&focus)term.focus();};
+  bIP.onclick=()=>show('ip');bCmd.onclick=()=>show('cmd',isDesktop());
   const root=el('div',{class:'pcpanel'},el('div',{class:'dtabs pct'},bIP,bCmd),form,term.root);
   show(pc.ip?'cmd':'ip');
   return {root,term,show,focus:()=>{if(!form.hidden)ip.focus();else term.focus();}};
@@ -140,8 +140,9 @@ const Drills=(()=>{
   let group='All',queue=[],cur=null,missedNow=false,shown=false,sess=null;
   const reviewGroup='Missed commands';
   const saved=store.get('ns_command_review',[]);
-  const missed=new Set(Array.isArray(saved)?saved.filter(k=>typeof k==='string'):[]);
-  const commandKey=d=>[d.g,d.dev,d.mode,d.ids.join(','),String(d.purpose)].join('|');
+  // Older review keys included the wording of the prompt.
+  const missed=new Set(Array.isArray(saved)?saved.filter(k=>typeof k==='string').map(k=>k.split('|',4).join('|')):[]);
+  const commandKey=d=>[d.g,d.dev,d.mode,d.ids.join(',')].join('|');
   function remember(d,needsReview){
     const key=commandKey(d);
     if(needsReview)missed.add(key);else missed.delete(key);
@@ -178,13 +179,18 @@ const Drills=(()=>{
     picker.value=group;
     const chips=el('div',{class:'drill-picker'},el('label',{for:'drillTopic',text:'Practice topic'}),picker);
     const updateReviewCount=()=>{picker.options[groups.indexOf(reviewGroup)].textContent=reviewGroup+' ('+missed.size+')';};
-    const inp=el('input',{id:'din',autocomplete:'off',autocapitalize:'off',autocorrect:'off',spellcheck:'false','aria-label':'Your command',enterkeyhint:'go',placeholder:'type the command'});
+    const inp=el('input',{id:'din',autocomplete:'off',autocapitalize:'off',autocorrect:'off',spellcheck:'false','aria-label':'Your command','aria-describedby':'dq',enterkeyhint:'go',placeholder:'Enter one IOS command'});
     const fb=el('div',{class:'dfb',id:'dfb','aria-live':'polite'});
     const check=el('button',{class:'btn primary',type:'button',text:'Check'}),showB=el('button',{class:'btn',type:'button',text:'Hint'}),skip=el('button',{class:'btn ghost',type:'button',text:'Skip'});
     root.append(sess?sess.strip(cur):el('div',{class:'dmeta'},el('span',{text:`${dr.g} · ${dr.dev==='pc'?'PC':dr.dev==='router'?'router':'switch'}`}),el('span',{class:'dstat'},el('span',null,'Streak ',el('b',{id:'sStreak',text:String(S.drill.streak)}),` · best ${S.drill.best}`),el('span',null,'Right ',el('b',{id:'sAcc',text:S.drill.tried?Math.round(100*S.drill.right/S.drill.tried)+'%':'–'})))),sess?'':chips,
       el('div',{class:'dpurpose',id:'dq',text:txt(dr.purpose,v)}),
       el('div',{class:'dbox'},el('span',{class:'tp',text:IOS.prompt(dev)}),inp),fb,el('div',{class:'dacts'},check,showB,skip),
-      el('p',{class:'dim',style:'font-size:13px;margin-top:14px',text:'Any abbreviation IOS would accept counts (conf t, int g0/0, no shut…). Tab completes a partial command. When there is nothing to complete, Tab moves to the next control.'}));
+      el('p',{class:'dim',style:'font-size:13px;margin-top:14px',text:'Type one command at the prompt shown, then press Enter or choose Check. Valid IOS abbreviations count. Tab completes a partial command when possible.'}));
+    const recordMiss=()=>{
+      if(missedNow)return;
+      remember(dr,true);updateReviewCount();missedNow=true;S.drill.tried++;S.drill.streak=0;
+      store.set('ns_drill',S.drill);renderStats();requeue();
+    };
     const answer=()=>{
       const t=inp.value;if(!t.trim()){fb.textContent='Type the command first.';return;}
       if(fb.dataset.done){nextItem();return;}
@@ -196,8 +202,8 @@ const Drills=(()=>{
         const full=txt(dr.answer,v),sh=txt(dr.short,v);
         add(fb,el('div',{class:'ok',text:'✓ Correct'}),el('div',{class:'ans',text:full}),sh&&sh!==t.trim()&&sh!==full?el('div',{class:'dim',text:`Shortcut: ${sh}`}):null,dr.note?el('div',{class:'dim',text:dr.note}):null);
         fb.dataset.done='1';showB.disabled=true;check.textContent='Next';inp.readOnly=true;check.focus();return;}
-      if(!missedNow&&!shown){remember(dr,true);updateReviewCount();missedNow=true;S.drill.tried++;S.drill.streak=0;store.set('ns_drill',S.drill);renderStats();requeue();}
-      if(r.ok){const what=CS.IDNAME[r.id];fb.append(el('div',{class:'out',text:dr.ids.includes(r.id)?'Right command, but check the value'+(r.args.length>1?'s':'')+'.':`That’s a real command, but it would ${what||'do something else'}.`}));}
+      recordMiss();
+      if(r.ok){const what=CS.IDNAME[r.id];fb.append(el('div',{class:'out',text:dr.ids.includes(r.id)?'Correct command. Check the values and their order against the prompt.':`That command would ${what||'perform a different action'}. Try the command for the goal above.`}));}
       else{const scratch=IOS.newDevice(dr.dev==='pc'?'pc':dr.dev,dev.name);if(scratch.type!=='pc'){scratch.mode=dev.mode;scratch.ctx=dev.ctx;}
         const o=IOS.run(scratch,t);const pre=el('div',{class:'out'});
         if(/^\s+\^$/.test((o[0]||{}).t||''))pre.append(el('div',{style:'color:var(--text)',text:IOS.prompt(dev)+t}));
@@ -208,17 +214,21 @@ const Drills=(()=>{
     };
     check.onclick=answer;inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();answer();}else if(e.key==='Tab'&&!e.shiftKey&&!inp.readOnly){const completed=IOS.complete(dr.mode==='pc'?'pc':dr.mode,inp.value,dev);if(completed!==inp.value){e.preventDefault();inp.value=completed;}}});
     check.addEventListener('keydown',e=>{if(e.key==='Enter'&&fb.dataset.done){e.preventDefault();nextItem();}});
-    // first a hint: the command's shape with the values as <placeholders> (the values that change between drills),
-    // then the full answer. Either one means the drill comes back later and scores nothing now.
-    const shape=()=>{const a=txt(dr.answer,v).split(' ');if(!dr.gen)return null;const others=[0,1,2,3].map(()=>{const w=dr.gen();return txt(dr.answer,w).split(' ');}).filter(o=>o.length===a.length);
-      if(a[0]==='description')return 'description <text>';if(a[0]==='banner')return 'banner motd #<message>#';
-      const out=a.map((tok,i)=>others.some(o=>o[i]!==tok)?(/^\d+\.\d+\.\d+\.\d+$/.test(tok)?(/^255\./.test(tok)?'<mask>':'<address>'):/^flash:/.test(tok)?'flash:<file name>':/:.*\//.test(tok)?'<IPv6 address>/<prefix>':'<value>'):tok).join(' ');return out===a.join(' ')?null:out;};
     let hinted=false;
-    showB.onclick=()=>{if(!hinted&&!shown){const sp=shape();hinted=true;showB.textContent='Show answer';
-        if(sp){if(!missedNow){remember(dr,true);updateReviewCount();missedNow=true;S.drill.tried++;S.drill.streak=0;store.set('ns_drill',S.drill);renderStats();requeue();}
-          fb.textContent='';add(fb,el('div',{class:'out',text:'The command looks like this. The values come from the task above.'}),el('div',{class:'ans',text:sp}));inp.focus();return;}}
-      if(!shown&&!missedNow){remember(dr,true);updateReviewCount();S.drill.tried++;S.drill.streak=0;store.set('ns_drill',S.drill);renderStats();requeue();}shown=true;
-      fb.textContent='';const sh=txt(dr.short,v);add(fb,el('div',{class:'ans',text:txt(dr.answer,v)}),sh?el('div',{class:'dim',text:`Shortcut: ${sh}`}):null,dr.note?el('div',{class:'dim',text:dr.note}):null,el('div',{class:'dim',text:'Type it in to move on.'}));inp.focus();};
+    showB.onclick=()=>{
+      recordMiss();fb.textContent='';
+      if(!hinted){
+        hinted=true;showB.textContent='Show answer';
+        const syntax=/<[^>]+>/.test(dr.hint);
+        add(fb,el('div',{class:syntax?'ans':'out',text:dr.hint}),syntax?el('div',{class:'dim',text:'Replace each <placeholder> with the value from the prompt.'}):null);
+      }else{
+        shown=true;
+        const sh=txt(dr.short,v);
+        add(fb,el('div',{class:'ans',text:txt(dr.answer,v)}),sh?el('div',{class:'dim',text:`Shortcut: ${sh}`}):null,dr.note?el('div',{class:'dim',text:dr.note}):null,
+          el('div',{class:'dim',text:'Enter the command to finish. This drill will return for review.'}));
+      }
+      if(isDesktop())inp.focus({preventScroll:true});
+    };
     skip.onclick=nextItem;
     if(isDesktop())inp.focus({preventScroll:true});
   }
@@ -231,52 +241,95 @@ const Drills=(()=>{
 /* ---------------- tasks ---------------- */
 const Tasks=(()=>{
   const root=$('#v-tasks');let T=null,t=null,sess=null;
+  const narrow=matchMedia('(max-width:900px)');
+  const viewport=window.visualViewport;
+  let frame=0;
+  function keepCommandInView(){
+    cancelAnimationFrame(frame);
+    frame=requestAnimationFrame(()=>{
+      const input=document.activeElement;
+      if(!narrow.matches||!root.contains(input)||!input.matches('.tmain .tin input'))return;
+      const goal=$('#nextgoal').getBoundingClientRect(),command=input.closest('.tin').getBoundingClientRect();
+      const top=(viewport?.offsetTop||0)+8,bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight)-8;
+      if(goal.top>=top&&command.bottom<=bottom)return;
+      // Align the goal and input together after the keyboard resizes the visible viewport.
+      const first=command.bottom-goal.top<=bottom-top?goal:command;
+      window.scrollBy({top:first.top-top,behavior:'instant'});
+    });
+  }
+  root.addEventListener('focusin',keepCommandInView);
+  (viewport||window).addEventListener('resize',keepCommandInView);
+  let viewportOffset=viewport?.offsetTop;
+  viewport?.addEventListener('scroll',()=>{
+    // A phone can also pan the visual viewport when it focuses an input.
+    if(viewportOffset===viewport.offsetTop)return;
+    viewportOffset=viewport.offsetTop;
+    keepCommandInView();
+  });
   function list(){
     T=null;root.textContent='';
     const grid=el('div',{class:'tlist'},...CS.TASKS.map(x=>{const p=S.tasks[x.id];
       return el('button',{class:'tcard',type:'button','data-id':x.id,onclick:()=>{setURL(x.id);open(x.id);}},el('span',{class:'lvl',text:x.level}),el('b',{text:x.title}),el('small',{text:x.skills}),p&&p.done?el('span',{class:'done',text:`✓ Done ${'★'.repeat(p.stars||1)}${'☆'.repeat(3-(p.stars||1))}`}):null);}));
-    root.append(el('div',{class:'card'},el('h2',{text:'Tasks'}),el('p',{class:'dim',text:'Real configurations on simulated routers, switches and PCs. Goals tick off as soon as the device is configured right, in any order. New names, passwords and addresses every time.'}),grid));
+    root.append(el('div',{class:'card'},el('h2',{text:'Tasks'}),el('p',{class:'dim',text:'Configure simulated routers, switches and PCs. Follow the next goal or work through the checklist in any order. Each goal checks your work automatically.'}),grid));
   }
   function setURL(id,params){try{const u=new URL(location.href);u.search='';u.searchParams.set('task',id);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));history.replaceState(null,'',u.toString());}catch(e){}}
   function open(id,params){
     T=CS.TASKS.find(x=>x.id===id);if(!T){list();return;}
-    t=T.build(params);sess={start:Date.now(),showme:0,help:{words:0,syntax:0,exact:0},lvl:{},done:false,ok:new Set(),terms:{},qst:{ok:new Set(),helped:new Set(),tries:{},hint:{}}};sess.qok=sess.qst.ok;
+    t=T.build(params);sess={start:Date.now(),showme:0,help:{words:0,syntax:0,exact:0},lvl:{},done:false,terms:{},qst:{ok:new Set(),helped:new Set(),tries:{},hint:{}}};
     if(t.params)setURL(id,t.params);
     root.textContent='';
-    const side=el('div',{class:'card tside'}),main=el('div',{class:'card tmain'});root.append(el('div',{class:'tview'},side,main));
-    // side: intro, given values, table, goals
-    add(side,el('div',{class:'row',style:'justify-content:space-between'},el('span',{class:'dim mono',style:'font-size:12px',text:T.level.toUpperCase()}),el('button',{class:'btn small ghost',type:'button',text:'← All tasks',onclick:()=>{setURL('');try{history.replaceState(null,'',location.pathname+'?tab=tasks');}catch(e){}list();}})),
+    const intro=el('header',{class:'card tintro'}),side=el('div',{class:'card tside'}),main=el('div',{class:'card tmain'});
+    root.append(el('div',{class:'tview'},intro,main,side));
+    add(intro,el('div',{class:'row',style:'justify-content:space-between'},el('span',{class:'dim mono',style:'font-size:12px',text:T.level.toUpperCase()}),el('button',{class:'btn small ghost',type:'button',text:'← All tasks',onclick:()=>{try{history.replaceState(null,'',location.pathname+'?tab=tasks');}catch(e){}list();}})),
       el('h2',{text:T.title}),el('p',{html:t.intro}),id==='scenario'?el('button',{class:'btn small',type:'button',text:'← Part 1: subnetting and the Addressing Table',onclick:()=>{const p=t.params||{};go('lab',{lab:{kind:'lab',base:p.lab,hosts:p.hosts,r1:p.r1,r2:p.r2}});}})
         :id==='subnet-ipv4'?el('button',{class:'btn small',type:'button',text:'← Part 1: the subnetting scheme and the Addressing Table',onclick:()=>{const p=t.params||{};const h=String(p.hosts||'').split(',').map(Number);go('lab',{lab:{kind:'sub',base:p.subnet,a:h[0],b:h[1],spare:p.spare}});}})
         :id==='final-practice'?el('button',{class:'btn small',type:'button',text:'← Part 1: subnetting and the Addressing Table',onclick:()=>{const p=t.params||{};const h=String(p.hosts||'').split(',').map(Number);go('lab',{lab:{kind:'final',base:p.final,a:h[0],b:h[1]}});}})
         :id==='vlsm-scenario'?el('button',{class:'btn small',type:'button',text:'← Parts 1–2: VLSM design and the Addressing Table',onclick:()=>{const p=t.params||{};go('lab',{lab:{kind:'vlsm',base:p.vlsm,hosts:String(p.hosts||'').split(',').map(Number)}});}}):null);
-    if(t.given)side.append(el('table',{class:'given'},...t.given.map(([k,v])=>el('tr',null,el('td',{text:k}),el('td',{class:'v',text:v})))));
+    if(t.given)intro.append(el('details',{class:'task-values',open:!narrow.matches},el('summary',{text:'Given values'}),el('table',{class:'given'},...t.given.map(([k,v])=>el('tr',null,el('th',{scope:'row',text:k}),el('td',{class:'v',text:v}))))));
     const tableEl=!t.table?null:(el('details',{open:!matchMedia('(max-width:900px)').matches},el('summary',{class:'dim mono',style:'cursor:pointer;font-size:12px',text:'ADDRESSING TABLE'}),el('div',{class:'tablewrap'},el('table',{class:'given'},el('tr',null,...(t.tableHead||['Device','Interface','IP address','Mask','Note']).map(h=>el('th',{text:h}))),...t.table.map(r=>el('tr',null,...r.map((c,i)=>el('td',{class:i>=2?'v':'',text:c}))))))));
     const ul=el('ul',{class:'goals',id:'goals'},...t.goals.map((g,i)=>el('li',{'data-i':i},el('i',{'aria-hidden':'true'}),el('span',null,g.text,t.tabs.length>1?el('span',{class:'dv',text:g.dev}):null))));
     const sm=el('div',{id:'showme'}),banner=el('div',{id:'banner'});
     // questions from the handout, checked against the devices as they are now
-    const qs=!t.questions?null:el('ol',{class:'tquestions',id:'tquestions'},...t.questions.map((q,i)=>TeachQ({text:q.text,options:q.options,check:v=>q.check(v,t.net),get answer(){return q.answer;},look:q.look||(q.how?`Use ${q.how}.`:null),why:q.why},i,sess.qst,()=>{sess.qok=sess.qst.ok;recheck();})));
-    side.append(el('h3',{text:'Goals'}),ul,...(qs?[el('h3',{text:'Questions'}),qs]:[]),banner,sm,el('div',{class:'row'},el('button',{class:'btn small',type:'button',id:'showBtn',text:'💡 Help with the next step',onclick:()=>showMe(1)}),el('button',{class:'btn small ghost',type:'button',text:'↺ Start over (new values)',onclick:()=>open(T.id,t.params)})));
+    const qs=!t.questions?null:el('ol',{class:'tquestions',id:'tquestions'},...t.questions.map((q,i)=>TeachQ(q,i,sess.qst,recheck)));
+    side.append(el('h3',{text:'Goal checklist'}),ul,...(qs?[el('h3',{text:'Questions'}),qs]:[]),banner,
+      el('div',{class:'row'},el('button',{class:'btn small ghost',type:'button',text:'Back to console',onclick:()=>main.scrollIntoView({block:'start'})}),
+        el('button',{class:'btn small ghost',type:'button',text:'Restart task',onclick:()=>open(T.id,t.params)})));
     // main: device tabs and a terminal or PC panel for each
-    const tabs=el('div',{class:'dtabs',role:'tablist'}),panes=el('div');
+    const tabs=el('div',{class:'dtabs',role:'tablist','aria-label':'Devices'}),panes=el('div');
     t.tabs.forEach((name,i)=>{const d=t.net.devices[name];
       const pane=d.type==='pc'?PCPanel(d,t.net,recheck):Terminal(d,t.net,recheck);
-      if(d.type!=='pc'){pane.print([{t:`${name} — ${d.type==='router'?'Cisco 1941 router':'Cisco 2960 switch'} console. Press Enter to start; type ? for help.`,c:'sys'}]);}
+      (pane.term||pane).input.setAttribute('aria-describedby','nextgoal');
+      if(d.type!=='pc'){pane.print([{t:`${name} · ${d.type==='router'?'Cisco 1941 router':'Cisco 2960 switch'} console. Type ? to list commands for the current prompt.`,c:'sys'}]);}
       sess.terms[name]=pane;pane.root.hidden=i>0;panes.append(pane.root);
       tabs.append(el('button',{type:'button',role:'tab','aria-selected':String(i===0),class:i===0?'on':'','data-dev':name,onclick:()=>tabTo(name)},devIco(d),name));});
-    main.append(el('div',{class:'nextgoal',id:'nextgoal','aria-live':'polite'}),tabs,panes);if(tableEl){tableEl.classList.add('ttable');main.append(tableEl);}
+    main.append(tabs,el('div',{class:'nextgoal',id:'nextgoal','aria-live':'polite','aria-atomic':'true'}),panes,
+      el('div',{class:'row task-actions'},el('button',{class:'btn small',type:'button',id:'showBtn',text:'Hint for next step',onclick:()=>showMe(1)}),
+        el('button',{class:'btn small ghost',type:'button',text:'View checklist',onclick:()=>{side.scrollIntoView({block:'start'});}})),sm);
+    if(tableEl){tableEl.classList.add('ttable');main.append(tableEl);}
     recheck(true);
     const first=sess.terms[t.tabs[0]];if(isDesktop())first.focus();
   }
-  function tabTo(name){$$('.tmain .dtabs[role=tablist] button').forEach(b=>{b.classList.toggle('on',b.dataset.dev===name);b.setAttribute('aria-selected',String(b.dataset.dev===name));});Object.entries(sess.terms).forEach(([n,p])=>{p.root.hidden=n!==name;});const p=sess.terms[name];if(p.focus)p.focus();}
+  function tabTo(name){$$('.tmain .dtabs[role=tablist] button').forEach(b=>{b.classList.toggle('on',b.dataset.dev===name);b.setAttribute('aria-selected',String(b.dataset.dev===name));});Object.entries(sess.terms).forEach(([n,p])=>{p.root.hidden=n!==name;});if(isDesktop())sess.terms[name].focus();}
   function recheck(initial){
     if(!t)return;const lis=$$('#goals li');
     t.goals.forEach((g,i)=>{let ok=false;try{ok=!!g.check(t.net);}catch(e){}const li=lis[i];if(!li)return;
       if(ok&&!li.classList.contains('ok')&&initial!==true){li.classList.add('pop');setTimeout(()=>li.classList.remove('pop'),500);}
-      li.classList.toggle('ok',ok);if(ok)sess.ok.add(i);});
-    const all=t.goals.every(g=>{try{return g.check(t.net);}catch(e){return false;}})&&(!t.questions||sess.qok.size===t.questions.length);
-    const nx=t.goals.find(g=>{try{return !g.check(t.net);}catch(e){return true;}}),ng=$('#nextgoal');
-    if(ng){ng.textContent='';if(nx)ng.append(el('b',{text:'Next goal '}),el('span',{text:nx.text}),...(t.tabs.length>1?[el('span',{class:'dv',text:` · ${nx.dev}`})]:[]));else if(t.questions&&sess.qok.size<t.questions.length)ng.append(el('b',{text:'Next '}),el('span',{text:`answer the questions (${t.questions.length-sess.qok.size} left)`}));else ng.append(el('b',{text:'All goals done ✓'}));}
+      li.classList.toggle('ok',ok);});
+    const next=t.goals.findIndex((g,i)=>!lis[i].classList.contains('ok'));
+    const question=t.questions?.findIndex((q,i)=>!sess.qst.ok.has(i))??-1;
+    const all=next<0&&question<0;
+    const current=next>=0?`goal-${next}`:question>=0?`question-${question}`:'done';
+    if(sess.next!==current){
+      sess.next=current;
+      const g=t.goals[next],ng=$('#nextgoal');
+      if(g)ng.replaceChildren(el('b',{text:'Next goal'}),...(t.tabs.length>1?[el('span',{class:'dv',text:g.dev})]:[]),el('span',{class:'goal-text',text:g.text}));
+      else if(question>=0)ng.replaceChildren(el('b',{text:`Next · Question ${question+1} of ${t.questions.length}`}),
+        el('button',{class:'goal-text task-question-link',type:'button',text:t.questions[question].text,onclick:()=>goToQuestion(question)}));
+      else ng.replaceChildren(el('b',{text:'Task complete ✓'}));
+      $('#showBtn').hidden=all;
+      $('#showme').textContent='';
+      keepCommandInView();
+    }
     if(all&&!sess.done){sess.done=true;const stars=sess.showme===0?3:sess.showme<=4?2:1,mins=Math.max(1,Math.round((Date.now()-sess.start)/60000));
       const prev=S.tasks[T.id]||{};S.tasks[T.id]={done:true,stars:Math.max(stars,prev.stars||0)};store.set('ns_tasks',S.tasks);renderStats();
       const b=$('#banner');b.textContent='';b.append(el('div',{class:'done-banner'},el('b',{text:'Task complete! '}),el('span',{class:'stars',text:'★'.repeat(stars)+'☆'.repeat(3-stars)}),
@@ -285,33 +338,39 @@ const Tasks=(()=>{
       $('#showme').textContent='';}
     if(!all&&sess.done){/* undone after finishing: keep the banner; it was earned */}
   }
+  function goToQuestion(i){
+    const li=$(`#tquestions li[data-q="${i}"]`);
+    li.scrollIntoView({block:'start'});
+    if(isDesktop())$('input, button',li)?.focus({preventScroll:true});
+    return li;
+  }
   // Help comes in three levels per goal: what to do in words, then the command syntax with placeholders, then the exact
   // commands. Each level costs a little toward the stars. Questions get their hints instead of their answers.
   function showMe(want){
     const i=t.goals.findIndex(g=>{try{return !g.check(t.net);}catch(e){return true;}});const box=$('#showme');box.textContent='';
     if(i<0){if(!t.questions)return;const j=t.questions.findIndex((q,k)=>!sess.qst.ok.has(k));if(j<0)return;
-      const li=$(`#tquestions li[data-q="${j}"]`);const hb=li&&$$('button',li).find(b=>b.textContent==='Hint'&&!b.hidden);
+      const li=goToQuestion(j);const hb=$('button[data-hint]:not([hidden])',li);
       if(hb){hb.click();sess.showme++;sess.help.words++;}
-      box.append(el('div',{class:'showme'},el('div',{text:hb?`Question ${j+1}: a hint is open under it.`:`Question ${j+1}: you’ve seen every hint. Try an answer; after two tries you can unlock it.`})));
-      if(li)li.scrollIntoView({block:'center',behavior:'smooth'});return;}
+      return;}
     const g=t.goals[i],d=t.net.devices[g.dev];
-    const cur=sess.lvl[i]||0,lv=Math.min(3,Math.max(cur+1,want||1));
+    const cur=sess.lvl[i]||0,lv=Math.max(cur,want);
     if(lv>cur){sess.showme+=lv===3?2:1;sess.help[lv===1?'words':lv===2?'syntax':'exact']++;sess.lvl[i]=lv;}
     tabTo(g.dev);
     if(g.where==='pcip'){const parts=g.text.replace(/^[^:]+:\s*/,'');
-      box.append(el('div',{class:'showme'},el('div',{text:`On ${g.dev}, open Desktop › IP Configuration and fill in the address, mask and gateway${sess.lvl[i]>=2?':':' from the Addressing Table.'}`}),sess.lvl[i]>=2?el('div',{class:'mono',text:parts}):null,
-        sess.lvl[i]<2?el('div',{class:'dim',text:'A PC’s gateway is its router’s address on the PC’s own LAN.'}):null,sess.lvl[i]<2?el('button',{class:'btn small ghost',type:'button',text:'Show the values',onclick:()=>showMe(2)}):null));
+      box.append(el('div',{class:'showme'},el('div',{text:`Select IP Configuration on ${g.dev}. Copy the settings from the goal into the matching fields.`}),sess.lvl[i]>=2?el('div',{class:'mono',text:parts}):null,
+        sess.lvl[i]<2?el('div',{class:'dim',text:'The default gateway is the router interface on this PC’s LAN.'}):null,sess.lvl[i]<2?el('button',{class:'btn small ghost',type:'button',text:'Show the values',onclick:()=>showMe(2)}):null));
       if(sess.terms[g.dev].show)sess.terms[g.dev].show('ip');return;}
     const H=CS.helpSteps(g,d,t);
-    const secretNote=H.exact.includes('enable')&&d.cfg&&(d.cfg.enableSecret||d.cfg.enablePassword)?' (it will ask for the enable secret)':'';
+    const asksForSecret=H.exact.includes('enable')&&d.cfg&&(d.cfg.enableSecret||d.cfg.enablePassword);
     const L=sess.lvl[i];
     const body=L===1?el('ol',{class:'help-words'},...H.words.map(w=>el('li',{html:w})))
       :el('ol',null,...(L===2?H.syntax:H.exact).map(x=>el('li',{class:'mono',text:x===''?'(press Enter to confirm)':x})));
     box.append(el('div',{class:'showme'},
-      el('div',{text:L===1?`On ${g.dev}, starting from ${IOS.prompt(d)}:`:L===2?`On ${g.dev}, from ${IOS.prompt(d)}, the commands look like this (fill in the <values>):`:`On ${g.dev}, from ${IOS.prompt(d)} type:`}),body,
-      L===1?el('div',{class:'dim',text:'Not sure of a command’s name? Type the start of it and ? at the prompt.'}):null,
-      L===2?el('div',{class:'dim',text:'The values are in the goal, the given table or the Addressing Table.'}):null,
-      L===3&&secretNote?el('div',{class:'dim',text:secretNote}):null,
+      el('div',{text:L===1?`Steps on ${g.dev} from ${IOS.prompt(d)}`:L===2?`Command format on ${g.dev} from ${IOS.prompt(d)}`:`Commands to enter on ${g.dev} from ${IOS.prompt(d)}`}),body,
+      L===1?el('div',{class:'dim',text:'Type ? to list commands at the current prompt.'}):null,
+      L===2?el('div',{class:'dim',text:'Replace each <placeholder> with a value from the goal, Given values, or the Addressing Table.'}):null,
+      d.type!=='pc'&&IOS.pendingPrompt(d)?.mask?el('div',{class:'dim',text:'Use the console password if this is the initial login prompt.'}):null,
+      asksForSecret?el('div',{class:'dim',text:'After entering enable, use the enable secret if IOS asks for a password.'}):null,
       g.where==='pc'?el('div',{class:'dim',text:'Use the PC’s Command Prompt.'}):null,
       L<3?el('div',{class:'row'},el('button',{class:'btn small ghost',type:'button',text:L===1?'Show the syntax':'Show the exact commands',onclick:()=>showMe(L+1)})):null));
     if(sess.terms[g.dev].show)sess.terms[g.dev].show('cmd');
@@ -359,29 +418,35 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
    has to be entered; it then counts as "with help", not "on your own". q: {text, options?, check(v), answer, look?, why?} */
 function TeachQ(q,num,st,onRight){
   // st: {ok:Set, helped:Set, tries:{}, hint:{}} shared per question list; num is the question's index
-  const fb=el('div',{class:'tq-fb'}),hints=el('div',{class:'tq-hints'});let val='';
+  const fb=el('div',{class:'tq-fb',role:'status'}),hints=el('div',{class:'tq-hints'});let val='';
   const H=[q.look&&['Where to look',q.look],q.why&&['Think about it',q.why]].filter(Boolean);
-  const inp=q.options?null:el('input',{type:'text','aria-label':q.text,autocomplete:'off',spellcheck:'false',autocapitalize:'off',placeholder:'your answer'});
-  const picks=q.options?el('div',{class:'groups lab-picks'},...q.options.map(o=>el('button',{class:'chip',type:'button',text:o,onclick:e=>{val=o;$$('button',picks).forEach(b=>b.classList.toggle('on',b===e.currentTarget));}}))):null;
-  const hintBtn=el('button',{class:'btn small',type:'button',text:'Hint',onclick:()=>{st.hint[num]=Math.min(H.length,(st.hint[num]||0)+1);paint();}});
-  const showBtn=el('button',{class:'btn small ghost',type:'button',text:'Show the answer',onclick:()=>{st.helped.add(num);st.shown=st.shown||new Set();st.shown.add(num);fb.textContent='';fb.className='tq-fb';if(inp){inp.value='';}paint();if(inp)inp.focus();}});
+  const inp=q.options?null:el('input',{type:'text','aria-label':q.text,autocomplete:'off',spellcheck:'false',autocapitalize:'off',enterkeyhint:'done',placeholder:'Enter your answer'});
+  const picks=q.options?el('div',{class:'groups lab-picks',role:'group','aria-label':q.text},...q.options.map(o=>el('button',{class:'chip',type:'button',text:o,'aria-pressed':'false',onclick:e=>{
+    val=o;$$('button',picks).forEach(b=>{const selected=b===e.currentTarget;b.classList.toggle('on',selected);b.setAttribute('aria-pressed',String(selected));});
+  }}))):null;
+  const hintBtn=el('button',{class:'btn small',type:'button',text:'Hint','data-hint':true,onclick:()=>{st.hint[num]=Math.min(H.length,(st.hint[num]||0)+1);fb.textContent='';paint();}});
+  const showBtn=el('button',{class:'btn small ghost',type:'button',text:'Show the answer',onclick:()=>{st.helped.add(num);st.shown=st.shown||new Set();st.shown.add(num);fb.textContent='';fb.className='tq-fb';paint();}});
   const li=el('li',{value:String(num+1),'data-q':String(num)},el('span',{class:'tq-t',text:q.text}),el('div',{class:'row'},inp,picks,el('button',{class:'btn small',type:'button',text:'Check',onclick:ask}),hintBtn,showBtn),hints,fb);
-  function unlocked(){return (st.tries[num]||0)>=2||((st.hint[num]||0)>=H.length&&(st.tries[num]||0)>=1)||!H.length&&(st.tries[num]||0)>=1;}
+  function unlocked(){const tries=st.tries[num]||0;return tries>=2||(tries>=1&&(st.hint[num]||0)>=H.length);}
   function paint(){
     const h=st.hint[num]||0;hints.textContent='';
     H.slice(0,h).forEach(([k,t])=>hints.append(el('div',{class:'tq-hint'},el('b',{text:k+': '}),el('span',{html:t}))));
-    if(st.shown&&st.shown.has(num)&&!st.ok.has(num))hints.append(el('div',{class:'tq-hint ans'},el('b',{text:'Answer: '}),el('span',{text:q.answer}),q.why&&h<H.length?el('div',{class:'dim',html:q.why}):null,el('div',{class:'dim',text:inp?'Type it in to finish this one.':'Pick it to finish this one.'})));
+    if(st.shown&&st.shown.has(num)&&!st.ok.has(num))hints.append(el('div',{class:'tq-hint ans'},el('b',{text:'Answer '}),
+      el('span',{text:q.answer}),q.why&&h<H.length?el('div',{class:'dim',html:q.why}):null,
+      el('div',{class:'dim',text:inp?'Enter the requested value, then choose Check.':'Select the matching option, then choose Check.'})));
     hintBtn.hidden=st.ok.has(num)||h>=H.length;showBtn.hidden=st.ok.has(num)||!unlocked()||(st.shown&&st.shown.has(num));
     li.className=st.ok.has(num)?(st.helped.has(num)?'ok helped':'ok'):'';
   }
-  function ask(){const v=inp?inp.value:val;if(!String(v).trim()){fb.textContent=inp?'Type an answer first.':'Pick an answer first.';fb.className='tq-fb coach';return;}
+  function ask(){if(st.ok.has(num))return;const v=inp?inp.value:val;if(!String(v).trim()){fb.textContent=inp?'Enter an answer first.':'Select an answer first.';fb.className='tq-fb coach';return;}
     let ok=false;try{ok=!!q.check(v);}catch(e){}
-    if(ok){st.ok.add(num);fb.textContent=st.helped.has(num)?'✓ Right (with help)':'✓ Right, on your own';fb.className='tq-fb good';paint();if(onRight)onRight();return;}
+    if(ok){st.ok.add(num);fb.textContent=st.helped.has(num)?'✓ Correct after revealing the answer':'✓ Correct';fb.className='tq-fb good';paint();if(onRight)onRight();return;}
     st.tries[num]=(st.tries[num]||0)+1;
-    if((st.hint[num]||0)<H.length)st.hint[num]=(st.hint[num]||0)+1;
-    fb.textContent=unlocked()&&!(st.shown&&st.shown.has(num))?'Not quite. Read the hints; if you’re still stuck, the answer is unlocked.':'Not quite. Here’s a hint.';fb.className='tq-fb bad';paint();}
+    const hasHint=(st.hint[num]||0)<H.length;
+    if(hasHint)st.hint[num]=(st.hint[num]||0)+1;
+    fb.textContent=st.shown?.has(num)?'Check your response against the answer shown.':unlocked()?'Try again, or choose Show the answer.':hasHint?'Read the new hint and try again.':'Review the hints and try again.';
+    fb.className='tq-fb bad';paint();}
   if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ask();}});
-  if(st.ok.has(num)){fb.textContent=st.helped.has(num)?'✓ Right (with help)':'✓ Right, on your own';fb.className='tq-fb good';}
+  if(st.ok.has(num)){fb.textContent=st.helped.has(num)?'✓ Correct after revealing the answer':'✓ Correct';fb.className='tq-fb good';}
   paint();return li;
 }
 
@@ -395,51 +460,50 @@ const NDLab=(()=>{
   const pick=(opts,right)=>{const o=opts.slice();let h=0;for(const c of right)h=(h*31+c.charCodeAt(0))>>>0;for(let i=o.length-1;i>0;i--){h=(h*1103515245+12345)>>>0;const j=h%(i+1);[o[i],o[j]]=[o[j],o[i]];}return {options:o,check:v=>v===right,answer:right};};
   function questions(){
     const A=x.PCA1.v6,B=x.PCA2.v6,C=x.PCB1.v6,g0=x.RTA.macs['GigabitEthernet0/0/0'],g1=x.RTA.macs['GigabitEthernet0/0/1'],U=v=>String(v).toUpperCase();
-    const ev='the event list (click an event to open its PDU)';
     return [
       {part:`Part 1: a host on the same LAN. In Simulation mode, from PCA1: <code>ping -n 1 ${B.ip}</code>`},
-      {text:'Why are NDP events in the list at all?',...pick(['PCA1 doesn’t know PCA2’s MAC address yet','PCA1 doesn’t know PCA2’s IPv6 address','The switch needs a route to PCA2','IPv6 sends every ping twice'],'PCA1 doesn’t know PCA2’s MAC address yet'),
-        look:'Open event 1. Which Layer 2 addresses does PCA1’s echo request have?',why:'To put a frame on Ethernet, PCA1 needs the destination’s <b>MAC</b> address. It typed PCA2’s IPv6 address, so that part is known. NDP is IPv6’s way of asking “who has this address?” (it replaces IPv4’s ARP).'},
-      {text:'The first event is ICMPv6. What message type number does it show?',check:v=>/^\s*128\b/.test(v)||/echo request/i.test(v),answer:'128 (Echo Request)',
-        look:'Event 1, Out Layers, the ICMPv6 line.',why:'A ping is an ICMPv6 <b>Echo Request</b>; the reply is an Echo Reply. Their type numbers are next to each other.'},
+      {text:'Why does PCA1 send a Neighbor Discovery (NDP) message before its first ping to PCA2 can leave?',...pick(['PCA1 doesn’t know PCA2’s MAC address yet','PCA1 doesn’t know PCA2’s IPv6 address','The switch needs a route to PCA2','IPv6 sends every ping twice'],'PCA1 doesn’t know PCA2’s MAC address yet'),
+        look:'Open event 1. Which Layer 2 addresses does PCA1’s echo request have?',why:'To put a frame on Ethernet, PCA1 needs the destination’s <b>MAC</b> address. The ping command already supplies PCA2’s IPv6 address. NDP is IPv6’s way of asking “who has this address?” (it replaces IPv4’s ARP).'},
+      {text:'What ICMPv6 type number appears on PCA1’s first Echo Request?',check:v=>/^\s*128\b/.test(v)||/echo request/i.test(v),answer:'128 (Echo Request)',
+        look:'Open the first ICMPv6 event at PCA1. In Out Layers, find Type on the ICMPv6 line.',why:'A ping is an ICMPv6 <b>Echo Request</b>; the reply is an Echo Reply. Their type numbers are next to each other.'},
       {text:'In PCA1’s first NDP event, what is the destination IPv6 address?',check:ipQ(ND.solicited(B.ip)),answer:U(ND.solicited(B.ip))+' (PCA2’s solicited-node multicast group)',
         look:'The first NDP event at PCA1, Out Layers, Layer 3 Dest.',why:'PCA1 can’t send to PCA2 directly yet, so it sends to a multicast group that only hosts whose address ends the same way join: <code>FF02::1:FF</code> + the last 6 hex digits of the target address.'},
-      {text:'…and what Layer 2 destination address does that frame use?',check:macQ(ND.mcastMac(B.ip)),answer:ND.mcastMac(B.ip)+' (a multicast MAC: 3333 + the group’s last 32 bits)',
-        look:'Same event, Layer 2 Dest.',why:'IPv6 multicast maps to a MAC that starts with <code>3333</code> followed by the last 32 bits of the multicast address. Compare it with the destination IPv6 address you just found.'},
-      {text:'At SwitchA, do the In and Out Layer 2 addresses differ?',...pick(['No, the switch forwards the frame unchanged','Yes, the switch puts in its own MAC','Yes, it changes the destination to broadcast'],'No, the switch forwards the frame unchanged'),
+      {text:'What destination MAC address does PCA1’s first Neighbor Solicitation use?',check:macQ(ND.mcastMac(B.ip)),answer:ND.mcastMac(B.ip)+' (a multicast MAC: 3333 + the group’s last 32 bits)',
+        look:'Open PCA1’s first NDP event. In Out Layers, read Dest at Layer 2.',why:'IPv6 multicast maps to a MAC that starts with <code>3333</code> followed by the last 32 bits of the multicast address. Compare it with the destination IPv6 address you just found.'},
+      {text:'Does SwitchA change either MAC address when it forwards the Neighbor Solicitation?',...pick(['No, the switch forwards the frame unchanged','Yes, the switch puts in its own MAC','Yes, it changes the destination to broadcast'],'No, the switch forwards the frame unchanged'),
         look:'The NDP event at SwitchA: compare In Layers with Out Layers.',why:'A switch is a Layer 2 device: it chooses which ports to send a frame out of, but doesn’t rewrite the frame.'},
-      {text:'PCA2’s Neighbor Advertisement: what is the Ethernet destination MAC?',check:macQ(A.mac),answer:A.mac+' (PCA1)',
+      {text:'What is the destination MAC address in PCA2’s Neighbor Advertisement?',check:macQ(A.mac),answer:A.mac+' (PCA1)',
         look:'The NDP event at PCA2: its Out Layers are the advertisement it sends back.',why:'The solicitation carried PCA1’s MAC, so PCA2 can answer PCA1 directly (unicast) instead of multicasting.'},
-      {text:'…the Ethernet source MAC?',check:macQ(B.mac),answer:B.mac+' (PCA2)',look:'Same event, Layer 2 Src.',why:'This is the whole point of the exchange: the advertisement’s source MAC is the answer PCA1 was asking for.'},
-      {text:'…the IPv6 source address?',check:ipQ(B.ip),answer:U(B.ip),look:'Same event, Layer 3 Src.',why:'PCA2 answers from the address PCA1 asked about.'},
-      {text:'…the IPv6 destination address?',check:ipQ(A.ip),answer:U(A.ip),look:'Same event, Layer 3 Dest.',why:'It goes back to whoever sent the solicitation.'},
-      {text:'Why does RTA’s NDP event have no Out Layers?',...pick(['RTA isn’t the address being looked up, so it drops the solicitation','RTA is shut down','RTA forwards it to the other LAN','SwitchA blocks it'],'RTA isn’t the address being looked up, so it drops the solicitation'),
+      {text:'What is the source MAC address in PCA2’s Neighbor Advertisement?',check:macQ(B.mac),answer:B.mac+' (PCA2)',look:'Open PCA2’s outbound Neighbor Advertisement. In Out Layers, read Src at Layer 2.',why:'This is the whole point of the exchange: the advertisement’s source MAC is the answer PCA1 was asking for.'},
+      {text:'What is the source IPv6 address in PCA2’s Neighbor Advertisement?',check:ipQ(B.ip),answer:U(B.ip),look:'Open PCA2’s outbound Neighbor Advertisement. In Out Layers, read Src at Layer 3.',why:'PCA2 answers from the address PCA1 asked about.'},
+      {text:'What is the destination IPv6 address in PCA2’s Neighbor Advertisement?',check:ipQ(A.ip),answer:U(A.ip),look:'Open PCA2’s outbound Neighbor Advertisement. In Out Layers, read Dest at Layer 3.',why:'It goes back to whoever sent the solicitation.'},
+      {text:'Why does RTA receive PCA1’s Neighbor Solicitation without forwarding or replying to it?',...pick(['RTA isn’t the address being looked up, so it drops the solicitation','RTA is shut down','RTA forwards it to the other LAN','SwitchA blocks it'],'RTA isn’t the address being looked up, so it drops the solicitation'),
         look:'Find the NDP event where At Device is RTA and open it.',why:'Every device on the LAN receives the flooded frame, but only the owner of the target address answers. Routers also never forward link-local multicast to another network.'},
-      {text:'After the advertisement, does PCA1 have everything it needs to send to PCA2?',...pick(['Yes: PCA2’s MAC address','No: it still needs PCA2’s IPv6 address','No: it needs the router’s MAC'],'Yes: PCA2’s MAC address'),
+      {text:'After the Neighbor Advertisement, has PCA1 learned the address it needed to send the ping?',...pick(['Yes: PCA2’s MAC address','No: it still needs PCA2’s IPv6 address','No: it needs the router’s MAC'],'Yes: PCA2’s MAC address'),
         look:'The next ICMPv6 event at PCA1: are both Layer 2 addresses filled in now?',why:'It already had both IPv6 addresses; NDP supplied the missing destination MAC. PCA2 is on the same LAN, so the router isn’t involved.'},
-      {text:'What is the ICMPv6 Echo Reply message type number?',check:v=>/^\s*129\b/.test(v)||/echo reply/i.test(v),answer:'129 (Echo Reply)',look:'An ICMPv6 event at PCA2, Out Layers.',why:'It’s one more than the Echo Request.'},
+      {text:'What ICMPv6 type number appears on PCA2’s Echo Reply?',check:v=>/^\s*129\b/.test(v)||/echo reply/i.test(v),answer:'129 (Echo Reply)',look:'Open PCA2’s outbound ICMPv6 event. Read Type in Out Layers.',why:'It’s one more than the Echo Request.'},
       {text:'Reset the simulation and ping PCA2 again. Why are there no NDP events this time?',...pick(['PCA1 already has PCA2’s MAC in its neighbor cache','Neighbor Discovery only runs once a day','The switch answered for PCA2','Simulation mode hides them'],'PCA1 already has PCA2’s MAC in its neighbor cache'),
         look:'Click Reset Simulation, ping again, and count the NDP events.',why:'Devices remember what NDP taught them (the neighbor cache), just like an ARP cache in IPv4.'},
       {part:`Part 2: a host on another LAN. On RTA: <code>clear ipv6 neighbors</code>. Reset the simulation, then from PCA1: <code>ping -n 1 ${C.ip}</code>`},
       {text:'When RTA’s Neighbor Advertisement reaches PCA1, what is its source IPv6 address?',check:ipQ('fe80::1'),answer:'FE80::1 (RTA’s link-local address, PCA1’s default gateway)',
         look:'The NDP event at PCA1 after RTA answers, In Layers, Layer 3 Src. Compare it with PCA1’s default gateway in the Addressing Table.',why:'PCB1 is on another network, so PCA1 isn’t looking for PCB1’s MAC. It looks for its <b>default gateway</b>, which is a link-local address.'},
-      {text:'PCA1’s echo request to PCB1: what destination MAC address does it use?',check:macQ(g0),answer:g0+' (RTA’s G0/0/0)',
+      {text:'What destination MAC address does PCA1 use when it sends the Echo Request toward PCB1?',check:macQ(g0),answer:g0+' (RTA’s G0/0/0)',
         look:'The ICMPv6 event at PCA1 that has both Layer 2 addresses.',why:'The IPv6 destination stays PCB1 all the way, but each Ethernet frame only goes one hop. The first hop is the router’s interface on PCA1’s LAN.'},
-      {text:'PCB1’s first outbound ICMPv6 (its echo reply): what’s missing from its Layer 2 information?',...pick(['The destination MAC address','The source MAC address','The destination IPv6 address','The source IPv6 address'],'The destination MAC address'),
+      {text:'When PCB1 first builds its Echo Reply, which Layer 2 field is missing?',...pick(['The destination MAC address','The source MAC address','The destination IPv6 address','The source IPv6 address'],'The destination MAC address'),
         look:'The ICMPv6 event at PCB1, Out Layers.',why:'PCB1 learned RTA’s address from the solicitation’s IPv6 source, but its reply goes to its <b>gateway</b> (FE80::1), and it doesn’t have that MAC yet. So it runs NDP too.'},
-      {text:'Reset and ping PCB1 again. Are there any NDP events?',...pick(['No','Yes'],'No'),look:'Reset Simulation, ping again, look at the Type column.',why:'Every device on the path now has what it needs in its neighbor cache.'},
-      {text:'In that second run, whose MAC is the destination of PCB1’s echo reply?',...pick(['RTA’s G0/0/1 interface','PCA1','SwitchB','PCA2'],'RTA’s G0/0/1 interface'),
-        look:`Open PCB1’s ICMPv6 event and compare the Layer 2 Dest with the routers’ MACs (on RTA: show interfaces).`,why:'Same rule as before, in the other direction: off-network traffic goes to the gateway’s MAC.'},
+      {text:'Select Reset Simulation, then ping PCB1 from PCA1 again. Are there any NDP events?',...pick(['No','Yes'],'No'),look:'Reset Simulation, ping again, look at the Type column.',why:'Every device on the path now has what it needs in its neighbor cache.'},
+      {text:'On the second ping to PCB1, which device interface provides the destination MAC address for PCB1’s Echo Reply?',...pick(['RTA’s G0/0/1 interface','PCA1','SwitchB','PCA2'],'RTA’s G0/0/1 interface'),
+        look:`Open PCB1’s Echo Reply and read Dest at Layer 2. On RTA, use show interfaces to identify the interface with that MAC address.`,why:'Same rule as before, in the other direction: off-network traffic goes to the gateway’s MAC.'},
       {text:'Why does PCB1 use the router’s MAC for its reply?',...pick(['PCA1 is on another network, so the frame goes to the default gateway','The router pretends to be PCA1','PCB1 doesn’t know PCA1’s IPv6 address','Every frame goes to the router'],'PCA1 is on another network, so the frame goes to the default gateway'),
         look:'Compare the first 64 bits (the prefix) of PCB1’s and PCA1’s addresses.',why:'Different prefix means different network. Hosts only send straight to MACs on their own link; everything else goes through the gateway.'},
-      {text:'On RTA, run show ipv6 neighbors. How many addresses are listed?',check:numQ(()=>x.RTA.nd6.length),get answer(){return String(x.RTA.nd6.length);},
+      {text:'After the pings, run show ipv6 neighbors on RTA. How many entries are in its neighbor table?',check:numQ(()=>x.RTA.nd6.length),get answer(){return String(x.RTA.nd6.length);},
         look:'RTA’s tab: <code>enable</code>, then <code>show ipv6 neighbors</code>. Count the rows.',why:'A router learns a neighbor when it solicits it or gets solicited by it. Think about which hosts RTA actually exchanged NDP with.'},
-      {text:'Now ping PCA2 from RTA. Is there an entry for PCA2 in the table?',check:v=>v==='Yes'&&x.RTA.nd6.some(e=>ND.same(e.ip,B.ip)),options:['Yes','No'],answer:'Yes (after RTA pings it)',
+      {text:'Ping PCA2 from RTA, then show RTA’s IPv6 neighbor table again. Does it have an entry for PCA2?',check:v=>v==='Yes'&&x.RTA.nd6.some(e=>ND.same(e.ip,B.ip)),options:['Yes','No'],answer:'Yes (after RTA pings it)',
         look:`On RTA: <code>ping ${B.ip}</code>, then <code>show ipv6 neighbors</code> again.`,why:'Before the ping, PCA2 had never talked to RTA. The ping made RTA run NDP for PCA2.'},
       {part:'Reflection'},
       {text:'When does a device need IPv6 Neighbor Discovery?',...pick(['When it needs the MAC address for an IPv6 address on its own link','Every time it sends any packet','Only when it talks to the internet','Only when it boots'],'When it needs the MAC address for an IPv6 address on its own link'),
         look:'Think back to the second pings, which had no NDP.',why:'NDP only runs when the cache doesn’t already have the next hop’s MAC, and only for addresses on the same link.'},
-      {text:'How does a router keep Neighbor Discovery traffic down?',...pick(['It doesn’t forward the link-local multicasts, so ND stays on each LAN','It answers for every host','It caches every MAC in the network','It turns ND off on its interfaces'],'It doesn’t forward the link-local multicasts, so ND stays on each LAN'),
+      {text:'Why does a Neighbor Solicitation sent on one LAN stay on that LAN?',...pick(['The router keeps link-local multicast on the local LAN','It answers for every host','It caches every MAC in the network','It turns ND off on its interfaces'],'The router keeps link-local multicast on the local LAN'),
         look:'Did PCA1’s solicitation ever show up on SwitchB’s LAN?',why:'FF02:: addresses are link-local scope: a router never forwards them.'},
       {text:'How does IPv6 keep ND from bothering every host?',...pick(['Solicited-node multicast: only hosts whose address ends the same way listen','It broadcasts to everyone, but quietly','It asks the switch first','It uses ARP instead'],'Solicited-node multicast: only hosts whose address ends the same way listen'),
         look:'Look again at the destination address of a Neighbor Solicitation.',why:'IPv6 has no broadcast. The solicited-node group is built from the last 24 bits of the target address, so almost no other host is listening.'},
@@ -512,7 +576,7 @@ const Lab=(()=>{
   const asParams=L=>kind==='final'?{final:ipStr(L.base),hosts:`${L.a},${L.b}`}:kind==='vlsm'?{vlsm:ipStr(L.base),hosts:L.hosts.join(',')}:kind==='sub'?{subnet:ipStr(L.base),hosts:`${L.a},${L.b}`,spare:L.spare}:{lab:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
   const fixedOf=L=>kind==='final'?{kind:'final',base:ipStr(L.base),a:L.a,b:L.b}:kind==='vlsm'?{kind:'vlsm',base:ipStr(L.base),hosts:L.hosts.slice()}:kind==='sub'?{kind:'sub',base:ipStr(L.base),a:L.a,b:L.b,spare:L.spare}:{kind:'lab',base:ipStr(L.base),hosts:L.hosts,r1:L.r1,r2:L.r2};
   function setURL(){try{const u=new URL(location.href);u.search='';u.searchParams.set('tab','lab');if(pr)Object.entries(asParams(q.L)).forEach(([a,b])=>u.searchParams.set(a,b));history.replaceState(null,'',u.toString());}catch(e){}}
-  function load(fixed){if(kind==='nd'&&!(fixed&&fixed.kind&&fixed.kind!=='nd')){render();return;}if(fixed&&fixed.kind&&KINDS[fixed.kind]&&fixed.kind!==kind){setKind(fixed.kind);store.set('ns_labkind',kind);}if(fixed&&!fixed.base)fixed=null;pr=fixed||null;q=kind==='final'?LAB.genFinalLab(fixed||null):kind==='vlsm'?LAB.genVlsmLab(fixed||null,part):kind==='sub'?LAB.genSubLab(fixed||null,part):LAB.genLab(fixed||null,part);k=0;miss=q.fields.map(()=>false);tries=q.fields.map(()=>0);shown=q.fields.map(()=>false);first=0;justDone=-1;done=false;msg='';hintN=0;setURL();render();}
+  function load(fixed){if(kind==='nd'&&!(fixed&&fixed.kind&&fixed.kind!=='nd')){render();return;}if(fixed&&fixed.kind&&KINDS[fixed.kind]&&fixed.kind!==kind){setKind(fixed.kind);store.set('ns_labkind',kind);}if(fixed&&!fixed.base)fixed=null;pr=fixed||null;q=kind==='final'?LAB.genFinalLab(fixed||null):kind==='vlsm'?LAB.genVlsmLab(fixed||null,part):kind==='sub'?LAB.genSubLab(fixed||null,part):LAB.genLab(fixed||null,part);k=0;miss=q.fields.map(()=>false);tries=q.fields.map(()=>0);shown=q.fields.map(()=>false);first=0;justDone=-1;done=false;msg='';hintN=0;keep=null;setURL();render();}
   function start(fixed){if(fixed&&fixed.kind==='nd'){setKind('nd');store.set('ns_labkind','nd');render();return;}if(kind==='nd'&&!(fixed&&fixed.kind)){render();return;}if(fixed||!q)load(fixed);else render();}
   const ipCell=v=>`<span class="ipf">${ipStr(v)}</span><span class="ips">.${oct(v,3)}</span>`;
   // the tables fill in as you answer (same layout as the lab handout)
@@ -541,11 +605,13 @@ const Lab=(()=>{
   function toPart2(){const p=asParams(q.L),id=KINDS[kind].task;go('tasks',{id,params:p});try{const u=new URL(location.href);u.search='';u.searchParams.set('task',id);Object.entries(p).forEach(([a,b])=>u.searchParams.set(a,b));history.replaceState(null,'',u.toString());}catch(e){}}
   function check(){
     if(done)return;const f=q.fields[k],inp=$('#labIn'),raw=LAB.expand(f,inp.value);
-    if(LAB.isBlank(raw)){msg='Type an answer first.';msgCls='coach';renderQ();return;}
+    if(LAB.isBlank(raw)){msg=f.options?'Select an answer first.':'Enter an answer first.';msgCls='coach';renderQ();return;}
     if(LAB.isRight(f,raw)){if(!miss[k])first++;justDone=k;k++;msg='';hintN=0;if(k>=q.fields.length){done=true;const L=q.L;S.labs=(S.labs||0)+1;store.set('ns_labs',S.labs);}render();return;}
     miss[k]=true;tries[k]++;if(!hintN&&(LAB.hintsFor(q)[k]||[]).length)hintN=1;keep={k,v:inp.value};let d=null;try{d=q.diag(q.fields.map((g,j)=>j===k?raw:j<k?LAB.show(g):''))[k];}catch(e){}
     // a nudge, not the answer: the worked value stays hidden until “Show the answer”
-    msg=(d?String(d):'That’s not it.').replace(/<b class="g mono">[^<]*<\/b>/g,'<b class="g mono">?</b>')+` <span class="dim">${tries[k]>=2?'Work through the hints; the answer is unlocked if you’re still stuck.':'A hint is open below. Try again.'}</span>`;msgCls='bad';renderQ();
+    const canReveal=tries[k]>=2||hintN>=LAB.hintsFor(q)[k].length;
+    msg=(d?String(d):'Check your answer and try again.').replace(/<b class="g mono">[^<]*<\/b>/g,'<b class="g mono">?</b>')+
+      (shown[k]?'':` <span class="dim">${canReveal?'Try again, or choose Show the answer.':'Use the hint below and try again.'}</span>`);msgCls='bad';renderQ();
   }
   function own(){
     const box=$('#labOwn');if(!box.hidden){box.hidden=true;return;}box.hidden=false;box.textContent='';
@@ -592,27 +658,38 @@ const Lab=(()=>{
         el('div',{class:'lab-sol',html:q.explain}),
         el('div',{class:'dacts'},el('button',{class:'btn primary',type:'button',text:`${KINDS[kind].cfg}: configure the devices →`,onclick:toPart2}),el('button',{class:'btn',type:'button',text:'New lab',onclick:()=>load(null)}),pr?el('button',{class:'btn ghost',type:'button',text:'Same network again',onclick:()=>load(pr)}):null));return;}
     const f=q.fields[k],n=q.fields.length;
-    const inp=el('input',{id:'labIn','aria-label':f.label,autocomplete:'off',autocapitalize:'off',spellcheck:'false',inputmode:f.type==='cidr'?'text':f.type==='ip'?'decimal':'numeric',enterkeyhint:'done',
-      placeholder:f.type==='bits'?'8 bits':f.type==='cidr'?'octet/prefix, like 64/27':f.type==='ip'?(f.pre?'last octet':'a.b.c.d'):'number'});
+    const inp=el('input',{id:'labIn','aria-label':f.label,'aria-describedby':'labFormat',autocomplete:'off',autocapitalize:'off',spellcheck:'false',inputmode:f.type==='cidr'?'text':f.type==='ip'?'decimal':'numeric',enterkeyhint:'done',
+      placeholder:f.type==='cidr'?(f.pre?'Last octet/prefix':'Address/prefix'):f.type==='ip'?(f.pre?'Last octet':'IPv4 address'):null});
+    if(keep?.k===k)inp.value=keep.v;
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check();}});
     const hs=LAB.hintsFor(q)[k]||[];
     // pick-one and pick-all answers are chips that write into the (hidden) answer box
     let picks=null;
     if(f.type==='choice'||f.type==='multi'){inp.type='hidden';
       const sync=()=>{const S=f.type==='multi'?new Set(inp.value.split(/,\s*/).filter(Boolean)):new Set([inp.value]);$$('button',picks).forEach(b=>{const on=S.has(b.dataset.v);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});};
-      picks=el('div',{class:'groups lab-picks',role:'group','aria-label':f.label},...f.options.map(o=>el('button',{class:'chip',type:'button',text:o,'data-v':o,'aria-pressed':'false',onclick:()=>{
+      picks=el('div',{class:'groups lab-picks',role:'group','aria-label':f.label,'aria-describedby':'labFormat'},...f.options.map(o=>el('button',{class:'chip',type:'button',text:o,'data-v':o,'aria-pressed':'false',onclick:()=>{
         if(f.type==='choice')inp.value=o;else{const S=new Set(inp.value.split(/,\s*/).filter(Boolean));S.has(o)?S.delete(o):S.add(o);inp.value=f.options.filter(x=>S.has(x)).join(', ');}sync();}})));
-      inp.sync=sync;if(keep&&keep.k===k){inp.value=keep.v;sync();}}
-    if(f.type==='bin32')inp.placeholder='32 bits, dots optional';
+      sync();}
+    const format={
+      choice:'Select one answer.',multi:'Select all that apply.',
+      bits:'Enter eight binary digits, including any leading zeros.',
+      bin32:'Enter all 32 binary digits. Dots between octets are optional.',
+      num:'Enter a whole number.',
+      ip:f.pre?'Enter the last octet, or the full dotted-decimal value.':'Enter the full dotted-decimal value.',
+      cidr:f.pre?'Enter the last octet and prefix length (for example, 64/27). You can also enter the full address with its prefix.':'Enter the IPv4 address followed by a slash and the prefix length.'
+    }[f.type];
     box.append(el('div',{class:'dmeta'},el('span',{text:`Question ${k+1} of ${n} · ${f.where}`}),el('span',{text:`${first} first-try`})),
       el('div',{class:'lab-prog'},el('i',{style:`width:${Math.round(100*k/n)}%`})),
       el('div',{class:'dpurpose',text:f.label}),
+      el('p',{class:'dim lab-format',id:'labFormat',text:format}),
       el('div',{class:'dbox'+(picks?' picks':'')},f.pre?el('span',{class:'tp',text:f.pre}):null,inp,picks),
       el('div',{class:'dfb lab-fb'},msg?el('div',{class:msgCls,html:msg}):null,
         hintN?el('ol',{class:'lab-hints'},...hs.slice(0,hintN).map(s=>el('li',{html:s.q+(s.tip?` <span class="dim">${s.tip}</span>`:'')}))):null),
       el('div',{class:'dacts'},el('button',{class:'btn primary',type:'button',text:'Check',onclick:check}),
-        hintN<hs.length?el('button',{class:'btn',type:'button',text:hintN?'Next hint':'Hint',onclick:()=>{hintN++;miss[k]=true;renderQ();}}):null,
-        !shown[k]&&(tries[k]>=2||(hintN>=hs.length&&tries[k]>=1))?el('button',{class:'btn ghost',type:'button',text:'Show the answer',onclick:()=>{shown[k]=true;hintN=hs.length;msg=`Answer: <b class="g mono">${escH(LAB.show(f))}</b> <span class="dim">The steps above show how to get it. Type it in to go on; it won’t count as first try.</span>`;msgCls='coach';renderQ();}}):null));
+        hintN<hs.length?el('button',{class:'btn',type:'button',text:hintN?'Next hint':'Hint',onclick:()=>{keep={k,v:inp.value};hintN++;miss[k]=true;renderQ();}}):null,
+        !shown[k]&&(tries[k]>=2||(hintN>=hs.length&&tries[k]>=1))?el('button',{class:'btn ghost',type:'button',text:'Show the answer',onclick:()=>{
+          keep=null;shown[k]=true;hintN=hs.length;msg=`Answer <b class="g mono">${escH(LAB.show(f))}</b> <span class="dim">${picks?'Select the answer shown':'Enter the value shown'}, then choose Check.</span>`;msgCls='coach';renderQ();
+        }}):null));
     const sh=$('#labSheet');if(sh)sh.innerHTML=sheet();
     if(isDesktop()&&!picks)inp.focus();
   }
@@ -717,8 +794,8 @@ const Path=(()=>{
     if(!onCheck){body.innerHTML=x.learn[step];const nb=el('button',{type:'button',class:'btn primary',id:'plNext',text:step===n-1?'Quick check →':'Next →',onclick:()=>lesson(x,step+1)});acts.append(nb);if(isDesktop())nb.focus({preventScroll:true});}
     else{const why=el('div',{class:'pl-why',id:'plWhy',role:'status'}),nb=el('button',{type:'button',class:'btn primary',id:'plNext',hidden:true,text:'Start the drills →',onclick:()=>session(x)});acts.append(nb);
       let tries=0;const opts=shuffle(x.check.o.map((t,k)=>[t,k])).map(([t,k])=>el('button',{type:'button',class:'btn pl-opt','data-k':String(k),text:t,onclick:e=>{const b=e.currentTarget;if(b.disabled)return;tries++;
-        if(k===x.check.a){opts.forEach(o=>o.disabled=true);b.classList.add('ok');why.className='pl-why good';why.textContent=(tries===1?'Right. ':'There it is. ')+x.check.why;U(x.id).s=true;save();nb.hidden=false;nb.focus({preventScroll:true});}
-        else{b.disabled=true;b.classList.add('no');why.className='pl-why bad';why.textContent=tries>=2?x.check.why+' Pick it to go on.':'Not that one. Look back at the lesson and try again.';}}}));
+        if(k===x.check.a){opts.forEach(o=>o.disabled=true);b.classList.add('ok');why.className='pl-why good';why.textContent='Correct. '+x.check.why;U(x.id).s=true;save();nb.hidden=false;nb.focus({preventScroll:true});}
+        else{b.disabled=true;b.classList.add('no');why.className='pl-why bad';why.textContent=tries>=2?x.check.why+' Select the matching answer to continue.':x.check.tip;}}}));
       body.append(el('div',{class:'pl-kicker',text:'Quick check'}),el('p',{class:'pl-q',text:x.check.q}),el('div',{class:'pl-opts'},...opts),why);}
     root.scrollIntoView({block:'start'});
   }

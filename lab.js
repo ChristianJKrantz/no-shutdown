@@ -81,22 +81,22 @@ function genLab(fixed,part){
   if(inc('subnet')){
     const w1='Step 1 · Subnet the network';
     add({key:'need',type:'num',label:'a. Based on the topology, how many subnets are needed?',where:w1,answer:L.need});
-    add({key:'bits',type:'num',label:'b. How many bits must be borrowed to support that many subnets?',where:w1,answer:n});
-    add({key:'made',type:'num',label:'c. How many subnets does this create?',where:w1,answer:nsub});
-    add({key:'hper',type:'num',label:'d. How many usable hosts does this create per subnet?',where:w1,answer:per});
+    add({key:'bits',type:'num',label:'b. What is the fewest host bits you must borrow to create enough subnets?',where:w1,answer:n});
+    add({key:'made',type:'num',label:'c. How many subnets can you make with those borrowed bits?',where:w1,answer:nsub});
+    add({key:'hper',type:'num',label:'d. How many usable IPv4 host addresses does each subnet have?',where:w1,answer:per});
     for(let k=2;k<L.need;k++){
       add({key:'enet',k,type:'ip',pre:P(subs[k].net),label:`e. Subnet ${k} network address`,where:'Step 1e · Binary value of the subnets',answer:subs[k].net});
-      add({key:'ebits',k,type:'bits',label:`e. Subnet ${k} last octet in binary`,where:'Step 1e · Binary value of the subnets',answer:bin8(oct(subs[k].net,3))});}
-    add({key:'mbits',type:'bits',label:'f. New subnet mask, 4th octet in binary',where:'Step 1f · The new subnet mask',answer:bin8(oct(mask,3))});
+      add({key:'ebits',k,type:'bits',label:`e. Subnet ${k} network address: last octet in binary`,where:'Step 1e · Binary value of the subnets',answer:bin8(oct(subs[k].net,3))});}
+    add({key:'mbits',type:'bits',label:'f. New subnet mask: fourth octet in binary',where:'Step 1f · The new subnet mask',answer:bin8(oct(mask,3))});
     add({key:'mdec',type:'ip',pre:'255.255.255.',label:'f. New subnet mask in decimal',where:'Step 1f · The new subnet mask',answer:mask});
     subs.forEach(s=>{const w=`Step 1g · Subnet table · Subnet ${s.k}`;
-      add({key:'gnet',k:s.k,type:'ip',pre:P(s.net),label:`Subnet ${s.k} subnet address`,where:w,answer:s.net});
-      add({key:'gfirst',k:s.k,type:'ip',pre:P(s.first),label:`Subnet ${s.k} first usable host`,where:w,answer:s.first});
-      add({key:'glast',k:s.k,type:'ip',pre:P(s.last),label:`Subnet ${s.k} last usable host`,where:w,answer:s.last});
+      add({key:'gnet',k:s.k,type:'ip',pre:P(s.net),label:`Subnet ${s.k} network address`,where:w,answer:s.net});
+      add({key:'gfirst',k:s.k,type:'ip',pre:P(s.first),label:`Subnet ${s.k} first usable host address`,where:w,answer:s.first});
+      add({key:'glast',k:s.k,type:'ip',pre:P(s.last),label:`Subnet ${s.k} last usable host address`,where:w,answer:s.last});
       add({key:'gbc',k:s.k,type:'ip',pre:P(s.bc),label:`Subnet ${s.k} broadcast address`,where:w,answer:s.bc});});
   }
   if(inc('table')){
-    links.forEach(l=>add({key:'asg',l,type:'ip',pre:P(l.sub.net),label:`Assign Subnet ${l.j} to ${l.desc}: its subnet address`,where:'Step 2 · Assign the subnets',answer:l.sub.net}));
+    links.forEach(l=>add({key:'asg',l,type:'ip',pre:P(l.sub.net),label:`Enter the network address of subnet ${l.j}, assigned to ${l.desc}`,where:'Step 2 · Assign the subnets',answer:l.sub.net}));
     rows.forEach((r,i)=>{const w=`Step 3 · Addressing Table · ${r.dev}${r.role==='sw'||r.role==='pc'?'':' '+r.ifc}`;
       add({key:'aip',r,type:'ip',pre:P(r.ip),label:`${r.dev} ${r.ifc} IP address`,where:w,answer:r.ip});
       if(i===0)add({key:'amask',r,type:'ip',pre:'255.255.255.',label:'Subnet mask (the same for every device here)',where:w,answer:mask});
@@ -195,12 +195,12 @@ function genLab(fixed,part){
         case 'bits':fin({q:`Find the smallest n where 2<sup>n</sup> ≥ ${L.need}. n = ?`,kind:'num',ans:n,tip:'Powers of 2: 2, 4, 8, 16. Borrow as few bits as you can, so each subnet keeps more host addresses.',bad:u=>u==null?'Enter a number.':2**u<L.need?`2<sup>${u}</sup> = ${2**u}, not enough.`:'That works, but a smaller n also covers it.'});break;
         case 'made':fin({q:`Borrowing ${n} bits makes 2<sup>${n}</sup> subnets. 2<sup>${n}</sup> = ?`,kind:'num',ans:nsub,bad:()=>`Multiply 2 by itself ${n} times.`});break;
         case 'hper':st.push({q:`Host bits are what’s left of the last octet: 8 − ${n} = ?`,kind:'num',ans:8-n,tip:'',bad:()=>`8 − ${n}.`});
-          fin({q:`Usable hosts = 2<sup>h</sup> − 2 (the subnet address and broadcast can’t be used). = ?`,kind:'num',ans:per,bad:u=>u===blk?'Now subtract 2.':`2<sup>${8-n}</sup> − 2.`});break;
+          fin({q:'Raise 2 to the number of host bits, then subtract 2 for the network and broadcast addresses.',kind:'num',ans:per,bad:u=>u===blk?'Now subtract 2.':`2<sup>${8-n}</sup> − 2.`});break;
         case 'enet':if(f.k===2)st.push({q:`Block size: 256 ÷ ${nsub} subnets = ?`,kind:'num',ans:blk,tip:'The block size is also 2<sup>host bits</sup>, and 256 − the mask’s last octet.',bad:()=>`256 ÷ ${nsub}.`});
           fin({q:`Subnet ${f.k} = ${f.k} × the block size (${blk}). Write its network address.`,kind:'ip',ans:f.answer,bad:ipBad(f.answer,`${f.k} × ${blk}.`)});break;
         case 'ebits':fin({q:`Write the last octet (.${oct(subs[f.k].net,3)}) in binary, 8 bits.`,kind:'bits8',ans:f.answer,tip:'Only the borrowed bits (the leftmost) change from subnet to subnet; the host bits stay 0.',bad:(u,raw)=>isBits8(raw)?'Use the place values 128 64 32 16 8 4 2 1.':'Type exactly 8 ones and zeros.'});break;
         case 'mbits':fin({q:`The ${n} borrowed bits become 1s in the mask and the host bits stay 0s. Type the 4th octet’s 8 bits.`,kind:'bits8',ans:f.answer,bad:()=>`${n} 1s, then ${8-n} 0s.`});break;
-        case 'mdec':fin({q:'Add the place values above the 1s for the 4th octet. Write the full mask.',kind:'ip',ans:mask,tip:'The mask ladder: 1 one = 128, 2 = 192, 3 = 224, 4 = 240, 5 = 248, 6 = 252.',bad:ipBad(mask,'Add the place values of the 1s.')});break;
+        case 'mdec':fin({q:'Add the place values of the 1s in the fourth octet. The first three octets stay 255.',kind:'ip',ans:mask,tip:'From left to right, the bit values are 128, 64, 32, 16, 8, 4, 2, and 1.',bad:ipBad(mask,'Add the place values of the 1s.')});break;
         case 'gnet':fin({q:f.k===0?'Subnet 0 starts at the network you were given.':`Subnet ${f.k} = subnet ${f.k-1} + the block size (${blk}). Write its address.`,kind:'ip',ans:f.answer,bad:ipBad(f.answer,'Add the block size to the previous subnet.')});break;
         case 'gfirst':fin({q:'First usable = subnet address + 1.',kind:'ip',ans:f.answer,bad:ipBad(f.answer,'Add 1 to the subnet address.')});break;
         case 'glast':st.push({q:`Broadcast = the next subnet’s address − 1. Subnet ${f.k}’s broadcast = ?`,kind:'ip',ans:subs[f.k].bc,tip:'',bad:ipBad(0,'The next subnet starts at this one + the block size; subtract 1.')});
@@ -295,9 +295,9 @@ function genVlsmLab(fixed,part){
   if(inc('size')){
     add({key:'need',type:'num',label:'How many subnets are needed in the network topology?',where:'Part 1 · Step 1 · Subnets needed',answer:5});
     lans.forEach(l=>{const w=`Part 1 · Step 2 · ${l.desc} (${l.H} hosts)`;
-      add({key:'vmask',l,type:'ip',pre:'255.255.255.',label:`Which subnet mask will accommodate the ${l.H} host addresses the ${l.desc} needs?`,where:w,answer:l.mask});
-      add({key:'vuse',l,type:'num',label:'How many usable host addresses will this subnet support?',where:w,answer:l.blk-2});});
-    add({key:'wmask',l:wan,type:'ip',pre:'255.255.255.',label:'Which subnet mask will accommodate the connection between R1 and R2?',where:'Part 1 · Step 2 · The R1–R2 link',answer:wan.mask});
+      add({key:'vmask',l,type:'ip',pre:'255.255.255.',label:`What mask gives ${l.desc} the smallest subnet with at least ${l.H} usable host addresses?`,where:w,answer:l.mask});
+      add({key:'vuse',l,type:'num',label:`How many usable host addresses does the subnet for ${l.desc} support?`,where:w,answer:l.blk-2});});
+    add({key:'wmask',l:wan,type:'ip',pre:'255.255.255.',label:'What mask gives the R1–R2 link exactly two usable host addresses under this lab’s rules?',where:'Part 1 · Step 2 · The R1–R2 link',answer:wan.mask});
   }
   if(inc('design')){
     links.forEach(l=>{const w=`Part 2 · Subnet Table · ${l.rank+1}. ${l.desc}`;
@@ -392,7 +392,7 @@ function genVlsmLab(fixed,part){
         case 'vmask':st.push({q:`Find the smallest h (host bits) where 2<sup>h</sup> − 2 ≥ ${f.l.H}. Try 2<sup>${f.l.h-1}</sup> − 2 = ${2**(f.l.h-1)-2}: is that enough?`,tip:'2<sup>h</sup> − 2: 6, 14, 30, 62, 126.'});
           fin({q:`h = ${f.l.h}, so the prefix is 32 − ${f.l.h} = /${f.l.p}. Write the mask: the last octet is 256 − 2<sup>${f.l.h}</sup>.`,tip:'Mask ladder: /25 = 128, /26 = 192, /27 = 224, /28 = 240, /29 = 248, /30 = 252.'});break;
         case 'vuse':fin({q:`Usable hosts = 2<sup>${f.l.h}</sup> − 2 (no network or broadcast).`});break;
-        case 'wmask':fin({q:'The R1–R2 link only needs 2 addresses, one per router. Which prefix gives exactly 2 usable?',tip:'2 host bits: 2<sup>2</sup> − 2 = 2, so /30.'});break;
+        case 'wmask':fin({q:'Allow one usable IPv4 address per router. Find the number of host bits that makes 2<sup>host bits</sup> − 2 equal to 2.',tip:'Subtract the host bits from 32 for the prefix. Convert that prefix to a dotted-decimal mask.'});break;
         case 'tnet':if(f.l.rank===0)st.push({q:`Order the subnets biggest first: ${links.map(x=>`${x.desc} (${x.type==='wan'?2:x.H})`).join(', ')}.`,tip:''});
           fin({q:f.l.rank===0?`The biggest LAN starts at the beginning of the /24. Write it with its prefix, /${f.l.p}.`:`Start right after the ${links[f.l.rank-1].desc}: its broadcast + 1. Add this subnet’s prefix, /${f.l.p}.`});break;
         case 'tfirst':fin({q:'First usable = network address + 1.'});break;
@@ -495,19 +495,19 @@ function genSubLab(fixed,part){
   const inc=k=>part==='all'||part===k,fields=[],add=f=>fields.push(f);
   if(inc('design')){
     const w='Step 1 · The requirements';
-    add({key:'big',type:'num',label:'How many host addresses are needed in the largest required subnet?',where:w,answer:L.a});
-    add({key:'need',type:'num',label:'What is the minimum number of subnets required?',where:w,answer:need});
+    add({key:'big',type:'num',label:'How many usable host addresses does the larger LAN require?',where:w,answer:L.a});
+    add({key:'need',type:'num',label:'How many subnets do the two LANs and the required spare subnets need in total?',where:w,answer:need});
     add({key:'bin24',type:'bin32',label:`The network you’re subnetting is ${ipStr(base)}/24. What is the /24 subnet mask in binary?`,where:'Step 1 · The mask in binary',answer:'11111111.11111111.11111111.00000000'});
-    add({key:'ones',type:'choice',options:ONES,label:'In the network mask, what do the ones represent?',where:'Step 1 · The mask in binary',answer:ONES[0]});
-    add({key:'zeros',type:'choice',options:ONES,label:'In the network mask, what do the zeros represent?',where:'Step 1 · The mask in binary',answer:ONES[1]});
+    add({key:'ones',type:'choice',options:ONES,label:'Which part of the IPv4 address is marked by 1s in the subnet mask?',where:'Step 1 · The mask in binary',answer:ONES[0]});
+    add({key:'zeros',type:'choice',options:ONES,label:'Which part of the IPv4 address is marked by 0s in the subnet mask?',where:'Step 1 · The mask in binary',answer:ONES[1]});
     MASKS.forEach(q=>{const w=`Step 1 · The possible masks · /${q}`;
       add({key:'tdec',q,type:'ip',pre:'255.255.255.',label:`(/${q}) ${'1'.repeat(24).replace(/(.{8})(?=.)/g,'$1.')}.${'1'.repeat(q-24)}${'0'.repeat(32-q)}: dotted decimal mask`,where:w,answer:maskOf(q)});
       add({key:'tsub',q,type:'num',label:`/${q}: number of subnets?`,where:w,answer:2**(q-24)});
-      add({key:'thost',q,type:'num',label:`/${q}: number of hosts per subnet?`,where:w,answer:2**(32-q)-2});});
+      add({key:'thost',q,type:'num',label:`/${q}: usable host addresses per subnet`,where:w,answer:2**(32-q)-2});});
     const opts=MASKS.map(q=>`/${q}`);
-    add({key:'mhost',type:'multi',options:opts,label:`Which subnet masks meet the required minimum of ${L.a} host addresses?`,where:'Step 1 · Choose the mask',answer:L.fitsH.map(q=>'/'+q)});
+    add({key:'mhost',type:'multi',options:opts,label:`Which masks allow at least ${L.a} usable host addresses per subnet?`,where:'Step 1 · Choose the mask',answer:L.fitsH.map(q=>'/'+q)});
     add({key:'msub',type:'multi',options:opts,label:`Which subnet masks meet the minimum of ${need} subnets?`,where:'Step 1 · Choose the mask',answer:L.fitsS.map(q=>'/'+q)});
-    add({key:'mboth',type:'choice',options:opts,label:'Which subnet mask meets both requirements?',where:'Step 1 · Choose the mask',answer:'/'+p});
+    add({key:'mboth',type:'choice',options:opts,label:'Which single mask meets both the host and subnet requirements?',where:'Step 1 · Choose the mask',answer:'/'+p});
     subs.forEach(s=>add({key:'snet',k:s.k,type:'ip',pre:P(s.net),label:`Subnet ${s.k+1} address (/${p}, ${ipStr(mask)})`,where:'Step 1 · List the subnets',answer:s.net}));
   }
   if(inc('table')){
@@ -568,13 +568,14 @@ function genSubLab(fixed,part){
       case 'big':fin({q:`Compare the LANs: LAN-A needs ${L.a} hosts, LAN-B ${L.b}. Which is larger?`});break;
       case 'need':fin({q:'Count the LANs you need now, then add the spare subnets the scenario asks for.'});break;
       case 'bin24':fin({q:'/24 means 24 ones, then the rest zeros. Write all 32 bits in four groups of 8.'});break;
-      case 'ones':case 'zeros':fin({q:'A mask splits an address in two: the bits the whole network shares, and the bits each device uses.'});break;
+      case 'ones':fin({q:'Look at the /24 example. Which part of the address stays the same across devices on the same network?'});break;
+      case 'zeros':fin({q:'Look at the /24 example. Which part of the address can vary from host to host on the same network?'});break;
       case 'tdec':fin({q:`Add the place values of the 1s in the 4th octet (128, 64, 32, 16, 8, 4, 2, 1).`,tip:'Mask ladder: /25 = 128, /26 = 192, /27 = 224, /28 = 240, /29 = 248, /30 = 252.'});break;
       case 'tsub':fin({q:`Borrowed bits = ${f.q} − 24. Subnets = 2<sup>borrowed bits</sup>.`});break;
       case 'thost':fin({q:`Host bits = 32 − ${f.q}. Hosts = 2<sup>host bits</sup> − 2.`});break;
       case 'mhost':fin({q:`Look down your hosts column: pick every mask with at least ${L.a}.`});break;
       case 'msub':fin({q:`Look down your subnets column: pick every mask with at least ${need}.`});break;
-      case 'mboth':fin({q:'Which mask is in both of your answers above?'});break;
+      case 'mboth':fin({q:'Find the mask you selected for both the usable hosts requirement and the subnet count requirement.'});break;
       case 'snet':fin({q:f.k===0?'The first subnet starts at the network you were given.':`Each subnet starts ${blk} after the last one (256 − ${256-blk}).`});break;
       case 'aip':fin({q:`${f.r.dev} is on ${f.r.link.name}, subnet ${f.r.link.sub.k+1} (${ipStr(f.r.link.sub.net)} to ${ipStr(f.r.link.sub.bc)}). ${RULE[f.r.role]}.`});break;
       case 'amask':fin({q:`Every device uses the mask you chose in Step 1: /${p}.`});break;
@@ -673,7 +674,7 @@ function genFinalLab(fixed){
   const L=finalPlan(parseIP(fx.base),fx.a,fx.b),{base,A,B,rows}=L,P=a=>ipStr(a).replace(/\d+$/,'');
   const fields=[],add=f=>fields.push(f);
   [A,B].forEach((l,i)=>{const w=`Step 1 · ${i?'Second':'First'} subnet · ${l.name} LAN`;
-    add({key:'snet',l,type:'cidr',pre:P(l.net),label:`${l.name} LAN needs ${l.H} host addresses, wasting the fewest. ${i?'It starts right after the first subnet. ':''}Subnet address and prefix?`,where:w,answer:{ip:l.net,p:l.p}});
+    add({key:'snet',l,type:'cidr',pre:P(l.net),label:`Find the network address and prefix for ${l.name} LAN. Use the smallest subnet with ${l.H} usable host addresses. ${i?'Start immediately after the first subnet.':'Start at the given /24 network address.'}`,where:w,answer:{ip:l.net,p:l.p}});
     add({key:'smask',l,type:'ip',pre:'255.255.255.',label:`${l.name} LAN: subnet mask in dotted decimal`,where:w,answer:l.mask});
     add({key:'sfirst',l,type:'ip',pre:P(l.first),label:`${l.name} LAN: first usable host address`,where:w,answer:l.first});
     add({key:'slast',l,type:'ip',pre:P(l.last),label:`${l.name} LAN: last usable (highest) host address`,where:w,answer:l.last});});
@@ -681,7 +682,7 @@ function genFinalLab(fixed){
   rows.forEach(r=>{const w=`Step 2 · Addressing Table · ${r.link.name}`;
     add({key:'aip',r,type:'ip',pre:P(r.ip),label:`${r.dev} ${r.ifc}: the ${ROLE[r.role]} in the ${r.link.name} subnet`,where:w,answer:r.ip});
     if(r.role==='h5'){add({key:'agw',l:r.link,type:'ip',pre:P(r.link.last),label:`IPv4 default gateway for every device on the ${r.link.name} LAN`,where:w,answer:r.link.last});
-      add({key:'v6gw',l:r.link,type:'choice',options:[`${r.link.v6}1`,r.link.ll,'fe80::1','::'],label:`IPv6 default gateway for the hosts on the ${r.link.name} LAN (the handout says to use the router’s link-local)`,where:w,answer:r.link.ll});}});
+      add({key:'v6gw',l:r.link,type:'choice',options:[`${r.link.v6}1`,r.link.ll,'fe80::1','::'],label:`Which address is the IPv6 default gateway on the ${r.link.name} LAN? Use STCM’s link-local address on that LAN.`,where:w,answer:r.link.ll});}});
   // ---------- feedback ----------
   const subOf=u=>u>=A.net&&u<=A.bc?A:u>=B.net&&u<=B.bc?B:null;
   const why=l=>`${l.H} hosts needs ${hostBits(l.H)} host bits (2<sup>${hostBits(l.H)}</sup> − 2 = ${2**hostBits(l.H)-2}), so the prefix is 32 − ${hostBits(l.H)} = ${G('/'+l.p)}.`;
