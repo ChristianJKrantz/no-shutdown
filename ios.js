@@ -61,7 +61,7 @@ function type7(p){let h=hash(p),s=(h%16).toString(16).padStart(2,'0');for(const 
    Each mode has a list of commands: tokens are keywords (strings) or parameters ({p:...}). A keyword can be typed
    as any prefix that is unique among the keywords possible at that point, like IOS. */
 const P={ip:{p:'ip',h:'A.B.C.D'},mask:{p:'ip',h:'A.B.C.D',d:'Subnet mask'},word:{p:'word',h:'WORD'},line:{p:'line',h:'LINE'},iface:{p:'iface',h:'interface',d:'Interface type and number, e.g. g0/0 or vlan 1'},
-  hex:{p:'hex',h:'<0x0-0xFFFF>',d:'Configuration register value'},file:{p:'file',h:'flash:',d:'A file in flash, e.g. flash:backup.cfg'},ipv6:{p:'ipv6',h:'X:X:X:X::X/<0-128>',d:'IPv6 address/prefix'},ipv6a:{p:'ipv6',h:'X:X:X:X::X',d:'IPv6 address'},
+  hex:{p:'hex',h:'<0x0-0xFFFF>',d:'Configuration register value'},file:{p:'file',h:'flash:',d:'A file in flash, e.g. flash:backup.cfg'},ipv6:{p:'ipv6p',h:'X:X:X:X::X/<0-128>',d:'IPv6 address/prefix'},ipv6a:{p:'ipv6',h:'X:X:X:X::X',d:'IPv6 address'},
   num:(lo,hi,d)=>({p:'num',lo,hi,h:`<${lo}-${hi}>`,d})};
 const HELP={enable:'Turn on privileged commands',disable:'Turn off privileged commands',configure:'Enter configuration mode',terminal:'Configure from the terminal',exit:'Exit from the current mode',logout:'Exit from the EXEC',end:'Exit to privileged EXEC mode',
   show:'Show running system information','running-config':'Current operating configuration','startup-config':'Contents of startup configuration',version:'System hardware and software status',ip:'IP information / Global IP configuration subcommands',interface:'Select an interface to configure / IP interface status',brief:'Brief summary of IP status and configuration',flash:'Display information about flash: file system',
@@ -69,7 +69,7 @@ const HELP={enable:'Turn on privileged commands',disable:'Turn off privileged co
   hostname:'Set system\'s network name',no:'Negate a command or set its defaults','domain-lookup':'Enable IP Domain Name System hostname translation','domain-name':'Define the default domain name',domain:'IP DNS Resolver',name:'Define the default domain name',lookup:'Enable IP Domain Name System hostname translation',
   secret:'Assign the privileged level secret',password:'Assign the privileged level password / Set a password',service:'Modify use of network based services','password-encryption':'Encrypt system passwords',banner:'Define a login banner',motd:'Set Message of the Day banner',
   'default-gateway':'Specify default gateway (if not routing IP)',line:'Configure a terminal line',console:'Primary terminal line',vty:'Virtual terminal',crypto:'Encryption module',key:'Long term key operations',generate:'Generate new keys',rsa:'Generate RSA keys',
-  ssh:'Configure ssh options / Open a secure shell client connection',username:'Establish User Name Authentication',security:'Infra Security CLI configuration',passwords:'Password security configuration','min-length':'Minimum length of passwords',
+  ssh:'Configure ssh options / Open a secure shell client connection',username:'Establish User Name Authentication',privilege:'Set user privilege level',security:'Infra Security CLI configuration',passwords:'Password security configuration','min-length':'Minimum length of passwords',
   login:'Enable password checking / Enhanced login configuration',local:'Local password checking','block-for':'Set quiet-mode active time period',attempts:'Set max number of fail attempts',within:'Watch period for fail attempts',
   'config-register':'Define the configuration register',address:'Set the IP address of an interface',shutdown:'Shutdown the selected interface',description:'Interface specific description',ipv6:'IPv6 interface subcommands','link-local':'Use link-local address',
   transport:'Define transport protocols for line',input:'Define which protocols to use when connecting to the terminal server',telnet:'TCP/IP Telnet protocol',all:'All protocols',none:'No protocols','exec-timeout':'Set the EXEC timeout',
@@ -99,7 +99,7 @@ const G={
     [['interface',P.iface],'interface'],
     [['crypto','key','generate','rsa'],'crypto key'],[['crypto','key','generate','rsa','general-keys','modulus',P.num(360,4096,'size of the key modulus')],'crypto key mod'],
     [['ip','ssh','version',P.num(1,2,'Protocol version')],'ip ssh version'],
-    [['username',P.word,'secret',P.line],'username secret'],[['username',P.word,'password',P.line],'username password'],
+    [['username',P.word,'secret',P.line],'username secret'],[['username',P.word,'privilege',P.num(0,15,'User privilege level'),'secret',P.line],'username priv secret'],[['username',P.word,'privilege',P.num(0,15,'User privilege level'),'password',P.line],'username priv password'],[['username',P.word,'password',P.line],'username password'],
     [['security','passwords','min-length',P.num(0,16,'Minimum length of a password')],'min-length'],
     [['login','block-for',P.num(1,65535,'Quiet-mode time in seconds'),'attempts',P.num(1,65535,'Failed attempts'),'within',P.num(1,65535,'Watch period in seconds')],'block-for'],
     [['config-register',P.hex],'config-register'],
@@ -141,7 +141,8 @@ function paramOK(tok,word,dev){
     case 'hex':return /^0x[0-9a-f]{1,4}$/i.test(t);
     case 'iface':return !!ifaceName(t,dev);
     case 'file':return /^(flash:\/?)?[\w.\-]+$/i.test(t)&&!/^(running-config|startup-config)$/i.test(t)&&!/^(r|ru|run|runn|runni|runnin|running|s|st|sta|star|start|startu|startup)(-.*)?$/i.test(t);
-    case 'ipv6':return isIPv6(t);
+    case 'ipv6':return isIPv6(t)&&!t.includes('/');
+    case 'ipv6p':return isIPv6(t)&&/\/\d{1,3}$/.test(t)&&Number(t.split('/')[1])<=128;
   }
   return true;
 }
@@ -228,6 +229,13 @@ function coach(d,input,mode){
   if(/^(int\S*|interface) f\S* ?\d/.test(s)&&d.type==='router')return 'This router’s LAN ports are GigabitEthernet (g0/0, g0/1).';
   if(/^(int\S*|interface) vlan ?1$/.test(s)&&d.type==='router')return 'VLAN 1 is the switch’s management interface. On a router, configure its physical ports (g0/0).';
   if(/^no shut down$/.test(s))return 'It’s one word: no shutdown.';
+  if(/^ipv6 unicast routing$/.test(s)||/^ipv6 routing$/.test(s))return 'It’s ipv6 unicast-routing, with a dash, in global configuration mode.';
+  if(/^ipv6 add\S* fe80:\S* link local$/.test(s))return 'It’s one word with a dash: link-local.';
+  if(/^ipv6 add\S* [0-9a-f:]+ \/\d+$/.test(s))return 'No space before the prefix length: ipv6 address 2001:db8:acad:1::1/64.';
+  if(/^ipv6 add\S* [0-9a-f:]*::?[0-9a-f]*$/.test(s)&&!/^ipv6 add\S* fe80/.test(s)&&mode==='if')return 'Add the prefix length to a global IPv6 address: /64.';
+  if(/^ipv6 add\S* fe80[0-9a-f:]*$/.test(s)&&mode==='if')return 'For a link-local address, add the keyword link-local at the end: ipv6 address fe80::1 link-local.';
+  if(/^username \S+ privilege \d+ \S+$/.test(s))return 'After the privilege level, say how the password is stored: username <name> privilege 15 secret <password>.';
+  if(/^transport input shh$/.test(s))return 'Check the spelling: transport input ssh.';
   if(/^copy$/.test(s))return 'Copy what to where? To save: copy running-config startup-config.';
   if(/^enable secret$/.test(s))return 'Put the password after it: enable secret class.';
   if(/^banner motd$/.test(s))return 'Give the banner between two matching characters: banner motd #Authorized users only#';
@@ -351,7 +359,8 @@ function doCmd(d,r,net,raw){
       out(d,'Choose the size of the key modulus in the range of 360 to 4096 for your\n  General Purpose Keys. Choosing a key modulus greater than 512 may take\n  a few minutes.\n');
       d.pending={prompt:'How many bits in the modulus [512]:',fn:v=>{const t=v.trim()||'512';if(!/^\d+$/.test(t)||Number(t)<360||Number(t)>4096){out(d,'% You must enter a number between 360 and 4096.','err');return;}finish(Number(t));}};return;}
     case 'ip ssh version':if(a[0]==='2'&&c.rsaBits&&c.rsaBits<768){out(d,'Please create RSA keys of at least 768 bits to enable SSH v2.','err');return;}c.sshVer=Number(a[0]);return;
-    case 'username secret':case 'username password':{const p=a[1].replace(/^(0|5|8|9)\s+/,'');if(c.minLen&&p.length<c.minLen){out(d,`% Password too short - must be at least ${c.minLen} characters. Password configuration failed`,'err');return;}c.users[a[0]]={pw:p,secret:r.id==='username secret'};return;}
+    case 'username priv secret':case 'username priv password':case 'username secret':case 'username password':{const pv=/priv/.test(r.id)?Number(a[1]):null,p=a[pv==null?1:2].replace(/^(0|5|8|9)\s+/,'');if(c.minLen&&p.length<c.minLen){out(d,`% Password too short - must be at least ${c.minLen} characters. Password configuration failed`,'err');return;}c.users[a[0]]={pw:p,secret:/secret$/.test(r.id)};if(pv!=null)c.users[a[0]].priv=pv;
+      if(pv==null&&/\sprivilege\s+\d+\s*$/i.test(p))out(d,`Careful: everything after secret is the password, so ${a[0]}’s password is now “${p}” and the privilege level is still 1. Type it again with privilege first: username ${a[0]} privilege ${p.match(/(\d+)\s*$/)[1]} secret ${p.replace(/\s+privilege\s+\d+\s*$/i,'')}`,'coach');return;}
     case 'min-length':c.minLen=Number(a[0]);return;
     case 'block-for':c.blockFor={time:Number(a[0]),attempts:Number(a[1]),within:Number(a[2])};return;
     case 'config-register':c.configReg='0x'+a[0].slice(2).toUpperCase().padStart(4,'0');return;
@@ -405,7 +414,7 @@ function configText(d,c){
   if(c.enableSecret!=null)L.push(`enable secret 5 ${secret5(c.enableSecret)}`);
   if(c.enablePassword!=null)L.push(`enable password ${pw(c.enablePassword)}`);
   L.push('!');
-  Object.entries(c.users).forEach(([u,x])=>L.push(x.secret?`username ${u} secret 5 ${secret5(x.pw)}`:`username ${u} password ${pw(x.pw)}`));
+  Object.entries(c.users).forEach(([u,x])=>{const pv=x.priv!=null?` privilege ${x.priv}`:'';L.push(x.secret?`username ${u}${pv} secret 5 ${secret5(x.pw)}`:`username ${u}${pv} password ${pw(x.pw)}`);});
   if(Object.keys(c.users).length)L.push('!');
   if(!c.domainLookup)L.push('no ip domain-lookup');
   if(c.domain)L.push(`ip domain-name ${c.domain}`);
@@ -507,7 +516,11 @@ function ifacesUp(dv,net){
   return Object.entries(dv.cfg.ifaces).filter(([n,x])=>!x.shutdown&&x.ip&&(!net||linkUp(net,dv,n))).map(([n,x])=>({ip:ip2n(x.ip),mask:ip2n(x.mask),name:n}));
 }
 function owner(net,ip){for(const dv of Object.values(net.devices)){const f=ifacesUp(dv,net).find(x=>x.ip===ip);if(f)return {dv,f};}return null;}
-function routersLinked(net,a,b){if(a===b)return true;const A=ifacesUp(a,net),B=ifacesUp(b,net);return A.some(x=>B.some(y=>sameNet(x.ip,y.ip,x.mask)));}
+function linked1(net,a,b){const A=ifacesUp(a,net),B=ifacesUp(b,net);return A.some(x=>B.some(y=>sameNet(x.ip,y.ip,x.mask)));}
+// net.backbone: the routers beyond the lab already have their routes, so any chain of up router-to-router links carries traffic
+function routersLinked(net,a,b){if(a===b)return true;if(!net.backbone)return linked1(net,a,b);
+  const rs=Object.values(net.devices).filter(x=>x.type==='router'),seen=new Set([a]),q=[a];
+  while(q.length){const x=q.shift();if(x===b)return true;rs.forEach(y=>{if(!seen.has(y)&&linked1(net,x,y)){seen.add(y);q.push(y);}});}return false;}
 function gatewayRouter(net,host){const f=ifacesUp(host,net)[0];if(!f||f.gw==null||!sameNet(f.ip,f.gw,f.mask))return null;const o=owner(net,f.gw);return o&&o.dv.type==='router'?o.dv:null;}
 function reach(net,src,ip){
   if(!net)return false;const t=owner(net,ip);if(!t)return false;if(t.dv===src)return true;
@@ -545,7 +558,7 @@ function runPC(pc,raw,net){
   pc.history.push(raw.trim());
   if(r.id==='ipconfig'&&pc.v6){pc.out.push({t:`\nFastEthernet0 Connection:(default port)\n\n   Connection-specific DNS Suffix..: \n   Link-local IPv6 Address.........: ${pc.v6.ll.toUpperCase()}\n   IPv6 Address....................: ${pc.v6.ip.toUpperCase()}\n   IPv4 Address....................: 0.0.0.0\n   Subnet Mask.....................: 0.0.0.0\n   Default Gateway.................: ${pc.v6.gw.toUpperCase()}\n                                     0.0.0.0\n`,c:'out'});return pc.out;}
   if(r.id==='ipconfig'&&pc.v6form){const U=v=>String(v||'::').toUpperCase();
-    pc.out.push({t:`\nFastEthernet0 Connection:(default port)\n\n   Connection-specific DNS Suffix..: \n   Link-local IPv6 Address.........: ${U(eui64ll(macOf(pc,'FastEthernet0')))}\n   IPv6 Address....................: ${U(pc.ip6)}\n   IPv4 Address....................: ${pc.ip||'0.0.0.0'}\n   Subnet Mask.....................: ${pc.mask||'0.0.0.0'}\n   Default Gateway.................: ${U(pc.gw6)}\n                                     ${pc.gw||'0.0.0.0'}\n`,c:'out'});return pc.out;}
+    pc.out.push({t:`\nFastEthernet0 Connection:(default port)\n\n   Connection-specific DNS Suffix..: \n   Link-local IPv6 Address.........: ${U(pc.ll6||eui64ll(macOf(pc,'FastEthernet0')))}\n   IPv6 Address....................: ${U(pc.ip6)}\n   IPv4 Address....................: ${pc.ip||'0.0.0.0'}\n   Subnet Mask.....................: ${pc.mask||'0.0.0.0'}\n   Default Gateway.................: ${U(pc.gw6)}\n                                     ${pc.gw||'0.0.0.0'}\n`,c:'out'});return pc.out;}
   if(r.id==='ipconfig'){pc.out.push({t:`\nFastEthernet0 Connection:(default port)\n\n   IPv4 Address......................: ${pc.ip||'0.0.0.0'}\n   Subnet Mask.......................: ${pc.mask||'0.0.0.0'}\n   Default Gateway...................: ${pc.gw||'0.0.0.0'}\n`,c:'out'});return pc.out;}
   if(r.id==='ping'){pc.out.push({t:pingText(pc,r.args[r.args.length-1],net,'pc',r.args.length>1?Number(r.args[0]):4),c:'out'});return pc.out;}
   if(r.id==='ping6'){const dst=r.args[r.args.length-1],n=r.args.length>1?Number(r.args[0]):4,ok=net&&net.ping6?net.ping6(pc,dst):false;pc.pings=pc.pings||[];pc.pings.push({ip:dst.toLowerCase(),ok});
@@ -560,16 +573,35 @@ function runPC(pc,raw,net){
     pc.pending={prompt:'Password:',mask:true,fn:pw=>{
       const u=c.users[user];
       if(v.login!=='local'||!u||u.pw!==pw){pc.out.push({t:'\n% Login invalid\n\n[Connection to '+ip+' closed by foreign host]',c:'err'});return;}
-      pc.session.push({dev:d,ip,mode:'user',ctx:null,pending:null});pc.sshOK=(pc.sshOK||[]).concat([{ip,user}]);
+      pc.session.push({dev:d,ip,mode:u.priv===15?'priv':'user',ctx:null,pending:null});pc.sshOK=(pc.sshOK||[]).concat([{ip,user}]);
       if(c.banner!=null)pc.out.push({t:c.banner,c:'out'});
       pc.out.push({t:'\n',c:'out'});}};
     return pc.out;}
   return pc.out;
 }
+/* ---------------- PCs: web browser ----------------
+   A name needs the PC's DNS server (pc.dns, one of net.dnsServers, reachable over IPv4) and a record in net.dns:
+   {a:'64.100.0.3'} or {aaaa:'2001:db8:cafe::3'}. The page then comes from net.web(address, isIPv6) if the address answers. */
+function browse(net,pc,raw){
+  const host=String(raw||'').trim().replace(/^https?:\/\//i,'').split(/[\/?#]/)[0].toLowerCase();
+  if(!host)return {ok:false,host,msg:'Type an address in the URL box.'};
+  pc.visits=pc.visits||[];const fail=msg=>{pc.visits.push({host,ok:false});return {ok:false,host,msg};};
+  let addr=null,v6=false;
+  if(ip2n(host)!=null)addr=host;
+  else if(/^\[?[0-9a-f:]+\]?$/.test(host)&&host.includes(':')){addr=host.replace(/[[\]]/g,'');v6=true;}
+  else{const rec=(net&&net.dns||{})[host],dns=pc.dns;
+    const dnsOK=!!dns&&ip2n(dns)!=null&&(net.dnsServers||[]).includes(dns)&&reach(net,pc,ip2n(dns));
+    if(!dnsOK||!rec)return fail('Host Name Unresolved');
+    if(rec.a)addr=rec.a;else{addr=rec.aaaa;v6=true;}}
+  const ok=v6?!!(net&&net.ping6&&net.ping6(pc,addr)):!!net&&reach(net,pc,ip2n(addr));
+  const page=ok&&net.web?net.web(addr,v6):null;
+  if(!page)return fail('Request Timeout');
+  pc.visits.push({host,ok:true,addr,v6});return {ok:true,host,addr,v6,page};
+}
 const pendingPrompt=d=>{if(d.type==='pc'){const s=d.session[d.session.length-1];if(s)return s.pending;return d.pending?d.pending:null;}return d.pending;};
 const activeDev=d=>d.type==='pc'&&d.session.length?d.session[d.session.length-1].dev:d;
 const activeMode=d=>d.type==='pc'?(d.session.length?d.session[d.session.length-1].mode:'pc'):d.mode;
 
-const IOS={ip2n,n2ip,isMask,prefixOf,sameNet,newDevice,prompt,parse,help,complete,run,runningConfig,configText,reach,ifaceName,tokenize,pendingPrompt,activeDev,activeMode,helpOut,G,ifacesUp,clone,macOf,eui64ll,routesOf,BW,sessionStart};
+const IOS={ip2n,n2ip,isMask,prefixOf,sameNet,newDevice,prompt,parse,help,complete,run,runningConfig,configText,reach,ifaceName,tokenize,pendingPrompt,activeDev,activeMode,helpOut,G,ifacesUp,clone,macOf,eui64ll,routesOf,BW,sessionStart,browse};
 if(typeof module!=='undefined'&&module.exports)module.exports=IOS;else root.IOS=IOS;
 })(typeof window!=='undefined'?window:globalThis);

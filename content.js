@@ -38,6 +38,7 @@ const DRILLS=[
   {g:'Interfaces',dev:'router',mode:'if',ctx:'GigabitEthernet0/0',purpose:'Turn this interface on (router interfaces start shut down).',hint:'Use the no form of the command that shuts down the interface.',ids:['no shutdown'],answer:'no shutdown',short:'no shut'},
   {g:'Interfaces',dev:'switch',mode:'config',purpose:'Enter configuration mode for the VLAN 1 management interface.',hint:'Select the interface for VLAN 1.',ids:['interface'],check:a=>/vlan ?1$/i.test(a[0]),answer:'interface vlan 1',short:'int vlan 1'},
   {g:'Interfaces',dev:'router',mode:'if',ctx:'GigabitEthernet0/0',gen:()=>({n:R(1,9)}),purpose:v=>`Give this interface the IPv6 address 2001:db8:acad:${v.n}::1/64.`,hint:'ipv6 address <IPv6 address>/<prefix length>',ids:['ipv6 address'],check:(a,v)=>a[0].toLowerCase()===`2001:db8:acad:${v.n}::1/64`,answer:v=>`ipv6 address 2001:db8:acad:${v.n}::1/64`},
+  {g:'Interfaces',dev:'router',mode:'config',purpose:'Let this router forward IPv6 packets between its LANs (IOS routers don’t until you turn it on).',hint:'Turn on IPv6 unicast routing for the whole router.',ids:['ipv6 unicast-routing'],answer:'ipv6 unicast-routing',short:'ipv6 unicast-r',note:'Without it, hosts can reach the router’s own IPv6 addresses but nothing past it.'},
   {g:'Interfaces',dev:'router',mode:'if',ctx:'GigabitEthernet0/0',purpose:'Set this interface’s IPv6 link-local address to fe80::1.',hint:'Use the IPv6 address command with the keyword that marks the address as link-local.',ids:['ipv6 link-local'],check:a=>a[0].toLowerCase()==='fe80::1',answer:'ipv6 address fe80::1 link-local'},
   {g:'SSH',dev:'switch',mode:'config',gen:()=>({d:pick(DOMAINS)}),purpose:v=>`Set the domain name to ${v.d} (SSH keys need it).`,hint:'ip domain-name <domain>',ids:['ip domain-name'],check:(a,v)=>a[0]===v.d,answer:v=>`ip domain-name ${v.d}`},
   {g:'SSH',dev:'switch',mode:'config',purpose:'Start generating the RSA key pair for SSH.',hint:'Look under crypto key for the operation that creates a key pair.',ids:['crypto key','crypto key mod'],answer:'crypto key generate rsa',note:'Then answer 1024 when it asks for the modulus size.'},
@@ -45,6 +46,7 @@ const DRILLS=[
   {g:'SSH',dev:'switch',mode:'config',gen:()=>({u:pick(USERS),p:pick(STRONG)}),purpose:v=>`Create the local account ${v.u} with the encrypted password ${v.p}.`,hint:'username <name> secret <password>',ids:['username secret'],check:(a,v)=>a[0]===v.u&&a[1]===v.p,answer:v=>`username ${v.u} secret ${v.p}`},
   {g:'SSH',dev:'switch',mode:'line',ctx:'vty',purpose:'Allow only SSH (no telnet) on these lines.',hint:'Set the permitted incoming transport on the VTY lines.',ids:['transport ssh'],answer:'transport input ssh'},
   {g:'SSH',dev:'switch',mode:'line',ctx:'vty',purpose:'Require a local username and password on these VTY lines.',hint:'Use line login with the keyword for local user accounts.',ids:['login local'],answer:'login local'},
+  {g:'SSH',dev:'router',mode:'config',gen:()=>({u:pick(['Admin1','netops','tech1']),p:pick(STRONG)}),purpose:v=>`Create the local account ${v.u} with privilege level 15 (straight to # at login) and the encrypted password ${v.p}.`,hint:'username <name> privilege <level> secret <password>',ids:['username priv secret'],check:(a,v)=>a[0]===v.u&&a[1]==='15'&&a[2]===v.p,answer:v=>`username ${v.u} privilege 15 secret ${v.p}`},
   {g:'SSH',dev:'pc',mode:'pc',gen:()=>({u:pick(USERS),ip:lanIP().sw}),purpose:v=>`From the PC, open an SSH session to ${v.ip} as ${v.u}.`,hint:'ssh -l <username> <IPv4 address>',ids:['ssh'],check:(a,v)=>a[0]===v.u&&a[1]===v.ip,answer:v=>`ssh -l ${v.u} ${v.ip}`},
   {g:'Security',dev:'router',mode:'config',purpose:'Set an 8-character minimum for new passwords.',hint:'Look under security passwords for the length setting.',ids:['min-length'],check:a=>a[0]==='8',answer:'security passwords min-length 8'},
   {g:'Security',dev:'router',mode:'config',purpose:'Block logins for 120 seconds after 3 failed attempts within 60 seconds.',hint:'The login command takes the block duration, the attempt limit, then the time window.',ids:['block-for'],check:a=>a.join(' ')==='120 3 60',answer:'login block-for 120 attempts 3 within 60'},
@@ -59,6 +61,8 @@ const DRILLS=[
   {g:'Save & reset',dev:'router',mode:'config',purpose:'Set the configuration register to 0x2102 so the router loads its saved configuration at boot.',hint:'Use the configuration-register setting with the normal boot value, 0x2102.',ids:['config-register'],check:a=>/^0x0*2102$/i.test(a[0]),answer:'config-register 0x2102'},
   {g:'Verify',dev:'router',mode:'priv',purpose:'Show all interface IP addresses and up/down status in one brief table.',hint:'Use the brief view that shows one row per interface.',ids:['show ip int brief'],answer:'show ip interface brief',short:'sh ip int br'},
   {g:'Verify',dev:'router',mode:'priv',purpose:'Show the configuration the router is running right now.',hint:'Use show with the configuration currently in RAM.',ids:['show run'],answer:'show running-config',short:'sh run'},
+  {g:'Verify',dev:'pc',mode:'pc',purpose:'From the PC, show its IPv4 and IPv6 settings.',hint:'The Windows command that shows the IP configuration.',ids:['ipconfig'],answer:'ipconfig'},
+  {g:'Verify',dev:'pc',mode:'pc',gen:()=>({ll:pick(['fe80::1','fe80::a','fe80::b'])}),purpose:v=>`From the PC, ping its IPv6 default gateway, the router’s link-local address ${v.ll}.`,hint:'ping <IPv6 address>',ids:['ping6'],check:(a,v)=>a[a.length-1].toLowerCase()===v.ll,answer:v=>`ping ${v.ll}`},
   {g:'Verify',dev:'router',mode:'priv',gen:()=>({ip:lanIP().host}),purpose:v=>`Send a ping to ${v.ip} to check reachability.`,hint:'ping <IPv4 address>',ids:['ping'],check:(a,v)=>a[0]===v.ip,answer:v=>`ping ${v.ip}`},
 ];
 const IDNAME={'enable':'enter privileged EXEC mode','conf t':'enter global configuration mode','end':'go back to privileged EXEC','exit':'go up one level','disable':'go back to user EXEC','do':'run an EXEC command from config mode','hostname':'set the hostname','no ip domain-lookup':'turn off DNS lookup','ip domain-lookup':'turn DNS lookup on','banner motd':'set the MOTD banner','ip default-gateway':'set the default gateway','enable secret':'set the enable secret','enable password':'set the (weak, unencrypted) enable password','service password-encryption':'encrypt plain-text passwords','line con':'configure the console line','line vty':'configure the VTY lines','line password':'set the line password','login':'require the line password','login local':'log in with local accounts','interface':'select an interface','description':'label the interface','ip address':'set the interface IP address','no shutdown':'turn the interface on','shutdown':'turn the interface OFF','ipv6 address':'set an IPv6 address','ipv6 link-local':'set the IPv6 link-local address','ip domain-name':'set the domain name','crypto key':'generate RSA keys','crypto key mod':'generate RSA keys','ip ssh version':'set the SSH version','username secret':'create a local account','username password':'create a local account with a weak password','transport ssh':'allow only SSH','transport all':'allow SSH and telnet','transport telnet':'allow only telnet','min-length':'set the minimum password length','block-for':'block repeated failed logins','exec-timeout':'set the idle timeout','copy run start':'save the configuration','erase start':'erase the saved configuration','delete':'delete a file from flash','reload':'restart the device','copy run flash':'back up the config to flash','copy flash run':'load a config file from flash','copy start run':'load the saved config into the running config','show version':'show the version and configuration register','config-register':'set the configuration register','show ip int brief':'show the interface summary','show run':'show the running configuration','show start':'show the saved configuration','show flash':'list the files in flash','ping':'test a connection','ssh':'open an SSH session','ipconfig':'show the PC’s IP settings'};
@@ -192,11 +196,13 @@ const TASKS=[
   build(p){return subnetTask(p);}},
  {id:'vlsm-scenario',title:'VLSM Design, Part 3',level:'Packet Tracer lab',skills:'R1 LANs with different masks · switch VLAN 1 + gateway · PC settings · verify',
   build(p){return vlsmScenario(p);}},
+ {id:'skills-challenge',title:'Skills Integration Challenge, Part 2',level:'Packet Tracer lab',skills:'IPv4 + IPv6 + link-local · R1 hardening · SSH with privilege 15 · three switches · Web Browser · ping',
+  build(p){return sicTask(p);}},
  {id:'final-practice',title:'Final Skills Exam (practice), Part 2',level:'Practice exam',skills:'IPv4 + IPv6 addressing · ipv6 unicast-routing · basic settings · SSH · save',
   build(p){return finalTask(p);}},
 ];
 
-/* the Cisco "Subnetting Scenario" lab (11.7.5), Part 2: same addressing rules as Subnet Sprint's lab mode */
+/* the Cisco "Subnetting Scenario" lab (11.7.5), Part 2: same addressing rules as Part 1 in the Labs tab (lab.js) */
 function scenario(p){
   const base=I.ip2n(p&&p.lab||'192.168.100.0'),hosts=Number(p&&p.hosts||25),r1n=Number(p&&p.r1||2),r2n=Number(p&&p.r2||2);
   const need=r1n+r2n+1,n=Math.ceil(Math.log2(need)),blk=2**(8-n),mask=I.n2ip((0xFFFFFF00|(256-blk))>>>0),ip=x=>I.n2ip(x>>>0);
@@ -223,7 +229,7 @@ function scenario(p){
   goals.push(G1(`Verify: from ${pc4.pc}, ping R1 ${r1l[0].short} (${ip(r1l[0].net+1)})`,pc4.pc,'pc',[`ping ${ip(r1l[0].net+1)}`],()=>pinged(d(pc4.pc),ip(r1l[0].net+1))));
   goals.push(G1(`Verify: from ${sw3.sw}, ping ${r1l[0].pc} (${ip(r1l[0].net+blk-2)})`,sw3.sw,'priv',[`ping ${ip(r1l[0].net+blk-2)}`],()=>pinged(d(sw3.sw),ip(r1l[0].net+blk-2))));
   goals.push(G1(`Verify: from R1, ping ${pc4.pc} (${ip(pc4.net+blk-2)})`,'R1','priv',[`ping ${ip(pc4.net+blk-2)}`],()=>pinged(d('R1'),ip(pc4.net+blk-2))));
-  return {net,tabs:['R1',sw3.sw,pc4.pc],intro:`Part 2 of the Cisco “Subnetting Scenario” lab on ${ip(base)}/24 (${hosts} addresses per LAN). Most of the network is already configured, and dynamic routing between R1 and R2 is running. Finish the addressing from the Addressing Table and check you can reach everything. <span class="dim">Part 1 (the subnetting) is in Subnet Sprint.</span>`,
+  return {net,tabs:['R1',sw3.sw,pc4.pc],intro:`Part 2 of the Cisco “Subnetting Scenario” lab on ${ip(base)}/24 (${hosts} addresses per LAN). Most of the network is already configured, and dynamic routing between R1 and R2 is running. Finish the addressing from the Addressing Table and check you can reach everything. <span class="dim">Part 1 (the subnetting and the Addressing Table) is in the Labs tab.</span>`,
     table:table.map(t=>[t[0],t[1],t[2],t[3],t[4]]),tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,
     params:{lab:ip(base),hosts,r1:r1n,r2:r2n}};
 }
@@ -241,19 +247,19 @@ const CHEAT=[
   ['Router(config)# line console 0 → password cisco → login','line con 0 · pass · login','Console password'],['Router(config)# line vty 0 4 → password cisco → login','','Telnet/SSH password: routers vty 0 4, switches vty 0 15']]],
  ['Interfaces',[
   ['Router(config-if)# description Bldg 1 Room 106','desc','Label the interface'],['Router(config-if)# ip address 192.168.1.1 255.255.255.0','ip add','Mask in dotted decimal, not /24'],
-  ['Router(config-if)# no shutdown','no shut','Router interfaces are OFF by default; switch ports are ON'],['Router(config-if)# ipv6 address 2001:db8:acad:1::1/64','',''],['Router(config-if)# ipv6 address fe80::1 link-local','','Link-local address'],
+  ['Router(config-if)# no shutdown','no shut','Router interfaces are OFF by default; switch ports are ON'],['Router(config)# ipv6 unicast-routing','','Let the router forward IPv6 between its LANs (off by default)'],['Router(config-if)# ipv6 address 2001:db8:acad:1::1/64','','Global IPv6 address: prefix length with a slash'],['Router(config-if)# ipv6 address fe80::1 link-local','','Link-local address'],
   ['Switch(config)# interface vlan 1 → ip address … → no shutdown','int vlan 1','A switch’s management address']]],
  ['SSH',[
   ['Switch(config)# hostname S1','','Keys need a hostname other than Switch/Router'],['Switch(config)# ip domain-name lab.local','','…and a domain name'],['Switch(config)# crypto key generate rsa','','Answer 1024 for the modulus'],
-  ['Switch(config)# ip ssh version 2','',''],['Switch(config)# username admin secret Str0ngPass','','Local account'],['Switch(config)# line vty 0 15 → transport input ssh → login local','','SSH only, local accounts'],['PC> ssh -l admin 192.168.1.2','','Log in from a PC']]],
+  ['Switch(config)# ip ssh version 2','',''],['Switch(config)# username admin secret Str0ngPass','','Local account'],['Router(config)# username Admin1 privilege 15 secret Admin1pa55','','Local account that logs in straight at #'],['Switch(config)# line vty 0 15 → transport input ssh → login local','','SSH only, local accounts'],['PC> ssh -l admin 192.168.1.2','','Log in from a PC']]],
  ['Security',[
-  ['Router(config)# security passwords min-length 8','',''],['Router(config)# login block-for 120 attempts 3 within 60','','Quiet period after failed logins'],['Router(config-line)# exec-timeout 5 0','','Log out idle sessions (minutes seconds)'],['Router(config-line)# transport input ssh','','Require SSH']]],
+  ['Router(config)# security passwords min-length 8','','Passwords set from now on need 8+ characters'],['Router(config)# login block-for 120 attempts 3 within 60','','Quiet period after failed logins'],['Router(config-line)# exec-timeout 5 0','','Log out idle sessions (minutes seconds)'],['Router(config-line)# transport input ssh','','Require SSH']]],
  ['Save, reset and files',[
   ['Router# copy running-config startup-config','copy run start','Save to NVRAM'],['Router# show version','sh ver','Configuration register should be 0x2102'],['Router(config)# config-register 0x2102','','Load startup-config at boot'],
   ['Switch# erase startup-config','','Erase the saved config'],['Switch# delete vlan.dat','','Switches only: VLAN database'],['Switch# reload','','Restart (say no to saving if you’re resetting)'],
   ['Router# copy running-config flash:backup.cfg','','Back up to flash'],['Router# copy flash:backup.cfg running-config','','Restore from flash']]],
  ['Verify',[
-  ['Router# show running-config','sh run','Current configuration'],['Router# show ip interface brief','sh ip int br','Addresses and up/down status'],['Router# show running-config | include hostname','','Filter output'],['Router# ping 192.168.1.10','','Test a connection']]],
+  ['Router# show running-config','sh run','Current configuration'],['Router# show ip interface brief','sh ip int br','Addresses and up/down status'],['Router# show running-config | include hostname','','Filter output'],['Router# ping 192.168.1.10','','Test a connection'],['Router# show ip route','sh ip ro','Routing table (C connected, L local, O OSPF)'],['Router# show ipv6 interface brief','sh ipv6 int br','IPv6 addresses and status'],['PC> ipconfig','','The PC’s IPv4 and IPv6 settings'],['PC> ping fe80::1','','IPv6 ping (a PC’s IPv6 gateway is the router’s link-local)']]],
 ];
 
 /* the commands to reach where a goal starts, from the device's current mode */
@@ -283,7 +289,7 @@ const HELPW={
   'ip default-gateway':'Set the switch’s default gateway (the router’s address on its LAN).','copy run start':'Save the running configuration to NVRAM.',
   'copy run flash':'Copy the running configuration to a file in flash.','copy flash run':'Load a configuration file from flash into the running configuration.',
   'ping':'Test reachability with <code>ping</code>.','ping6':'Test reachability with <code>ping</code>.','ip domain-name':'Set the domain name (needed for the RSA keys).',
-  'crypto key':'Generate RSA keys for SSH.','crypto key mod':'Generate RSA keys for SSH.','ip ssh version':'Use SSH version 2.','username secret':'Create a local user with an encrypted password.',
+  'crypto key':'Generate RSA keys for SSH.','crypto key mod':'Generate RSA keys for SSH.','ip ssh version':'Use SSH version 2.','username secret':'Create a local user with an encrypted password.','username priv secret':'Create a local user with a privilege level (15 = straight to privileged EXEC) and an encrypted password.','username priv password':'Create a local user with a privilege level.',
   'username password':'Create a local user.','transport ssh':'Allow only SSH on these lines.','ssh':'Connect with SSH: <code>ssh -l</code>, then the username and the address.',
   'min-length':'Require a minimum password length.','block-for':'Block logins for a while after too many failed tries.','exec-timeout':'Log idle sessions out after a set time.',
   'erase start':'Erase the startup configuration from NVRAM.','delete':'Delete the VLAN database file from flash.','reload':'Restart the device.',
@@ -441,6 +447,8 @@ function finalTask(p){
     ...DEVS.map(([k])=>G1(`${k}: console password Lineconpass, required at login`,k,'line:con',['line console 0','password Lineconpass','login'],()=>lineOK(sw(k).lines.con,'Lineconpass'))),
     G1(`Lab-124 VLAN 1: ${A.swip} ${A.mask}, turned on`,'Lab-124','if:Vlan1',['interface vlan 1',`ip address ${A.swip} ${A.mask}`,'no shutdown'],()=>has(S124,'Vlan1',A.swip,A.mask)&&up(S124,'Vlan1')),
     G1(`Lab-124 default gateway: ${A.gw}`,'Lab-124','config',[`ip default-gateway ${A.gw}`],()=>S124.cfg.defaultGw===A.gw),
+    G1(`Lab-214 VLAN 1: ${B.swip} ${B.mask}, turned on`,'Lab-214','if:Vlan1',['interface vlan 1',`ip address ${B.swip} ${B.mask}`,'no shutdown'],()=>has(d('Lab-214'),'Vlan1',B.swip,B.mask)&&up(d('Lab-214'),'Vlan1')),
+    G1(`Lab-214 default gateway: ${B.gw}`,'Lab-214','config',[`ip default-gateway ${B.gw}`],()=>d('Lab-214').cfg.defaultGw===B.gw),
     G1('Lab-124: domain name cisco.com','Lab-124','config',['ip domain-name cisco.com'],()=>S124.cfg.domain==='cisco.com'),
     G1('Lab-124: generate 1024-bit RSA keys','Lab-124','config',['crypto key generate rsa','1024'],()=>S124.cfg.rsaBits===1024),
     G1('Lab-124: SSH version 2','Lab-124','config',['ip ssh version 2'],()=>S124.cfg.sshVer===2),
@@ -450,9 +458,113 @@ function finalTask(p){
     ...DEVS.map(([k])=>G1(`${k}: save the running configuration to the startup configuration`,k,'priv',['copy running-config startup-config',''],()=>saved(d(k)))),
   ];
   return {net,tabs:['STCM','Lab-124','Lab-214',...HOSTS.map(h=>h.n)],
-    intro:`The practice skills assessment, on ${ip(base)}/24 (Lab 124 needs ${P.hosts[0]} hosts, Lab 214 ${P.hosts[1]}). Address STCM and the hosts for IPv4 and IPv6, test each host’s gateways, give the router and both switches their basic settings, set up SSH on Lab-124, then save. Hosts use STCM’s link-local address as their IPv6 gateway.`,
+    intro:`The practice skills assessment, on ${ip(base)}/24 (Lab 124 needs ${P.hosts[0]} hosts, Lab 214 ${P.hosts[1]}). Address STCM and the hosts for IPv4 and IPv6, test each host’s gateways, give the router and both switches their basic settings and both switches their management address and gateway, set up SSH on Lab-124, then save. Hosts use STCM’s link-local address as their IPv6 gateway.`,
     given:[['Enable secret','Enablepass'],['Console password','Lineconpass'],['Banner','Keep Out'],['Minimum password length (router)','10'],['Domain name','cisco.com'],['RSA modulus','1024'],['SSH username','sshadmin'],['SSH password','sshpassword']],
     table,tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,params:{final:P.final,hosts:P.hosts.join(',')}};
+}
+
+// 17.8.2 Skills Integration Challenge, Part 2: R1 (basic settings, three LANs with IPv4 + IPv6 + link-local fe80::1, SSH with a
+// privilege 15 user, timeouts, login blocking), S1–S3 (SVI, gateway, basic settings, timeouts), the three PCs (IPv4, IPv6,
+// link-local), then test with the Web Browser (www.cisco.srv over IPv4, www.cisco6.srv over IPv6) and ping. Central, ISP, the
+// DNS server and the web server are configured already. The IPv4 plan is the one from Part 1 (new each time unless it comes from there).
+const SIC_NAMES=['Staff','Sales','IT','Guest'];
+function sicParams(p){
+  const ok=p&&I.ip2n(p.sic||'')!=null&&(I.ip2n(p.sic)&255)===0,hs=String(p&&p.hosts||'').split(',').map(Number);
+  const hb=H=>{let h=2;while(2**h-2<H)h++;return h;};
+  if(ok&&hs.length===4&&hs.every(h=>Number.isInteger(h)&&h>=6&&h<=126)&&hs.reduce((a,h)=>a+2**hb(h),0)<=256)return {sic:p.sic,hosts:hs};
+  return {sic:'192.168.0.0',hosts:[100,50,25,25]};
+}
+function sicTask(p){
+  const P=sicParams(p),ip=x=>I.n2ip(x>>>0),hb=H=>{let h=2;while(2**h-2<H)h++;return h;},mk=s=>I.n2ip((0xFFFFFFFF-(s-1))>>>0);
+  const base=I.ip2n(P.sic);
+  // biggest subnet first; equal sizes keep the handout's order (Staff, Sales, IT, Guest)
+  const subs=P.hosts.map((H,i)=>({i,name:SIC_NAMES[i],H,s:2**hb(H)}));let at=base;
+  subs.slice().sort((a,b)=>b.s-a.s||a.i-b.i).forEach(x=>{x.net=at;at+=x.s;});
+  const LANS=subs.slice(0,3).map((x,i)=>({name:x.name,pc:x.name,sw:`S${i+1}`,ifc:`GigabitEthernet0/${i}`,short:`G0/${i}`,mask:mk(x.s),gw:ip(x.net+1),swip:ip(x.net+2),pcip:ip(x.net+x.s-2),
+    v6:`2001:db8:acad:${i?i+':':''}:`,ll:'fe80::1',pcll:'fe80::2'}));
+  LANS.forEach(l=>{l.v6r=l.v6+'1';l.v6h=l.v6+'2';});
+  const guest=subs[3];
+  const R=I.newDevice('router','R1',{gig:['0/0','0/1','0/2']});R.cfg.hostname='Router';
+  const Ce=I.newDevice('router','Central',{gig:['0/0','0/1']}),ISP=I.newDevice('router','ISP',{gig:['0/0','0/1']});
+  const DNS=I.newDevice('pc','DNS Server'),WEB=I.newDevice('pc','Web');
+  const devs={R1:R,Central:Ce,ISP,'DNS Server':DNS,Web:WEB};
+  LANS.forEach(l=>{devs[l.sw]=I.newDevice('switch',l.sw);devs[l.sw].cfg.hostname='Switch';const pc=devs[l.pc]=I.newDevice('pc',l.pc);pc.v6form=true;pc.llform=true;pc.dnsform=true;pc.dns='64.100.0.2';});
+  const net={devices:devs,links:[['R1','Serial0/0/1','Central','Serial0/0/1'],['Central','Serial0/0/0','ISP','Serial0/0/0']],backbone:true,
+    dnsServers:['64.100.0.2'],dns:{'www.cisco.srv':{a:'64.100.0.3'},'www.cisco6.srv':{aaaa:'2001:db8:cafe::3'}}};
+  preCfg(R,['ipv6 unicast-routing','int s0/0/1','ip address 172.16.1.2 255.255.255.252','ipv6 address 2001:db8:2::1/64','ipv6 address fe80::1 link-local','no shutdown'],net);
+  preCfg(Ce,['hostname Central','ipv6 unicast-routing','int s0/0/0','ip address 209.165.200.226 255.255.255.252','ipv6 address 2001:db8:1::1/64','ipv6 address fe80::2 link-local','no shutdown',
+    'int s0/0/1','ip address 172.16.1.1 255.255.255.252','ipv6 address 2001:db8:2::2/64','ipv6 address fe80::2 link-local','no shutdown'],net);
+  preCfg(ISP,['hostname ISP','ipv6 unicast-routing','int s0/0/0','ip address 209.165.200.225 255.255.255.252','ipv6 address 2001:db8:1::2/64','ipv6 address fe80::1 link-local','no shutdown',
+    'int g0/0','ip address 64.100.0.1 255.255.255.248','ipv6 address 2001:db8:cafe::1/64','ipv6 address fe80::1 link-local','no shutdown'],net);
+  pcSet(DNS,'64.100.0.2','255.255.255.248','64.100.0.1');Object.assign(DNS,{ip6:'2001:db8:cafe::2',p6:64,gw6:'fe80::1'});
+  pcSet(WEB,'64.100.0.3','255.255.255.248','64.100.0.1');Object.assign(WEB,{ip6:'2001:db8:cafe::3',p6:64,gw6:'fe80::1'});
+  const d=x=>net.devices[x],lanOf=n=>LANS.find(l=>l.pc===n);
+  // IPv6: a PC reaches R1 on its own LAN once the interface is up with the LAN's /64; anything past R1 (the other LANs,
+  // Central, ISP and the servers) also needs the PC's gateway set to R1's link-local and ipv6 unicast-routing on
+  const REMOTE=['2001:db8:2::1','2001:db8:2::2','2001:db8:1::1','2001:db8:1::2','2001:db8:cafe::1','2001:db8:cafe::2','2001:db8:cafe::3'].map(x6);
+  const rIf=l=>{const x=R.cfg.ifaces[l.ifc];return x&&!x.shutdown?x:null;};
+  const rGl=l=>{const x=rIf(l);return x?(x.ipv6||[]).filter(a=>/\/64$/.test(a)).map(x6):[];};
+  const onLan=(h,l)=>!!rIf(l)&&x6(h.ip6)!=null&&h.p6===64&&rGl(l).some(a=>pfx6(a)===pfx6(h.ip6))&&x6(h.ip6)!==x6(l.v6r);
+  const viaGw=(h,l)=>onLan(h,l)&&x6(h.gw6)!=null&&x6(h.gw6)===x6(rIf(l).ll);
+  net.ping6=(src,dst)=>{const D=x6(dst);if(!D)return false;
+    const tgt=LANS.map(l=>d(l.pc)).find(x=>x6(x.ip6)===D);
+    if(src===R){if(tgt)return onLan(tgt,lanOf(tgt.name));return LANS.some(l=>rGl(l).includes(D))||REMOTE.includes(D);}
+    const L=lanOf(src.name);if(!L)return false;
+    if(D.startsWith('fe80:'))return onLan(src,L)&&x6(rIf(L).ll)===D;
+    if(rGl(L).includes(D))return onLan(src,L);
+    const routed=viaGw(src,L)&&!!R.cfg.v6route;
+    if(REMOTE.includes(D))return routed?'remote':false;
+    const far=LANS.find(l=>l!==L&&rGl(l).includes(D));if(far)return routed?'remote':false;
+    if(!tgt)return false;const TL=lanOf(tgt.name);if(TL===L)return onLan(src,L)&&onLan(tgt,L);
+    return routed&&viaGw(tgt,TL)?'remote':false;};
+  net.web=(addr,v6)=>v6?(x6(addr)===x6('2001:db8:cafe::3')?{title:'www.cisco6.srv',lines:['You reached the web server over IPv6.','Server address: 2001:db8:cafe::3']}:null)
+    :(addr==='64.100.0.3'?{title:'www.cisco.srv',lines:['You reached the web server over IPv4.','Server address: 64.100.0.3']}:null);
+  const browsed=(x,h)=>(x.visits||[]).some(v=>v.ok&&v.host===h);
+  const ping6ed=(x,a)=>(x.pings||[]).some(p=>p.ok&&x6(p.ip)===x6(a));
+  const cf=x=>d(x).cfg,ET=L=>{const t=L.execTimeout;return !!t&&t[0]===5&&t[1]===0;};
+  const table=[...LANS.flatMap(l=>[['R1',l.short,`${l.gw} /${32-hb(subs[LANS.indexOf(l)].H)}`,l.mask,'N/A'],['R1',l.short,`${l.v6r}/64`,'','N/A'],['R1',l.short,`${l.ll} link-local`,'','N/A']]),
+    ['R1','S0/0/1','172.16.1.2 /30','255.255.255.252','N/A'],['R1','S0/0/1','2001:db8:2::1/64 · fe80::1','','N/A'],
+    ...LANS.map(l=>[l.sw,'VLAN 1',l.swip,l.mask,l.gw]),
+    ...LANS.flatMap(l=>[[l.pc,'NIC',l.pcip,l.mask,l.gw],[l.pc,'NIC',`${l.v6h}/64`,'',l.ll],[l.pc,'NIC',`${l.pcll} link-local`,'',l.ll]]),
+    ['Web','NIC','64.100.0.3 /29','255.255.255.248','64.100.0.1'],['Web','NIC','2001:db8:cafe::3/64','','fe80::1'],
+    ['DNS Server','NIC','64.100.0.2 /29','255.255.255.248','64.100.0.1'],['DNS Server','NIC','2001:db8:cafe::2/64','','fe80::1']];
+  const [st,sa,it]=LANS;
+  const goals=[
+    ...LANS.map(l=>G1(`${l.pc}: ${l.pcip}, mask ${l.mask}, gateway ${l.gw} · IPv6 ${l.v6h}/64, gateway ${l.ll} · link-local ${l.pcll}`,l.pc,'pcip',[],
+      ()=>{const x=d(l.pc);return x.ip===l.pcip&&x.mask===l.mask&&x.gw===l.gw&&x6(x.ip6)===x6(l.v6h)&&x.p6===64&&x6(x.gw6)===x6(l.ll)&&x6(x.ll6)===x6(l.pcll);})),
+    G1('Name the router R1','R1','config',['hostname R1'],()=>R.cfg.hostname==='R1'),
+    G1('R1: turn off DNS lookup','R1','config',['no ip domain-lookup'],()=>!R.cfg.domainLookup),
+    G1('R1: encrypted privileged EXEC password Ciscoenpa55','R1','config',['enable secret Ciscoenpa55'],()=>R.cfg.enableSecret==='Ciscoenpa55'),
+    G1('R1: console password Ciscoconpa55, required at login','R1','line:con',['line console 0','password Ciscoconpa55','login'],()=>lineOK(R.cfg.lines.con,'Ciscoconpa55')),
+    G1('R1: passwords must be at least 10 characters','R1','config',['security passwords min-length 10'],()=>R.cfg.minLen===10),
+    G1('R1: encrypt all plain-text passwords','R1','config',['service password-encryption'],()=>R.cfg.spe),
+    G1('R1: a banner that warns unauthorized access is prohibited','R1','config',['banner motd #Unauthorized access is prohibited#'],()=>/unauthori[sz]ed/i.test(R.cfg.banner||'')),
+    ...LANS.map(l=>G1(`R1 ${l.short} (${l.name}): ${l.gw} ${l.mask}, ${l.v6r}/64, link-local ${l.ll}, turned on`,'R1',`if:${l.ifc}`,
+      [`interface ${l.short.toLowerCase()}`,`ip address ${l.gw} ${l.mask}`,`ipv6 address ${l.v6r}/64`,`ipv6 address ${l.ll} link-local`,'no shutdown'],
+      ()=>{const x=R.cfg.ifaces[l.ifc];return has(R,l.ifc,l.gw,l.mask)&&up(R,l.ifc)&&(x.ipv6||[]).some(a=>x6(a)===x6(l.v6r)&&/\/64$/.test(a))&&x6(x.ll)===x6(l.ll);})),
+    G1('R1: domain name CCNA-lab.com','R1','config',['ip domain-name CCNA-lab.com'],()=>String(R.cfg.domain||'').toLowerCase()==='ccna-lab.com'),
+    G1('R1: generate a 1024-bit RSA key','R1','config',['crypto key generate rsa','1024'],()=>R.cfg.rsaBits===1024),
+    G1('R1: user Admin1 with privilege level 15 and the encrypted password Admin1pa55','R1','config',['username Admin1 privilege 15 secret Admin1pa55'],()=>{const u=R.cfg.users.Admin1;return !!u&&u.pw==='Admin1pa55'&&u.secret&&u.priv===15;}),
+    G1('R1 VTY lines: SSH only, log in with the local user accounts','R1','line:vty',['line vty 0 4','transport input ssh','login local'],()=>R.cfg.lines.vty.transport==='ssh'&&R.cfg.lines.vty.login==='local'),
+    G1('R1: log idle console and VTY sessions out after 5 minutes','R1','line:con',['line console 0','exec-timeout 5 0','line vty 0 4','exec-timeout 5 0'],()=>ET(R.cfg.lines.con)&&ET(R.cfg.lines.vty)),
+    G1('R1: block logins for 3 minutes after 4 failed attempts within 2 minutes','R1','config',['login block-for 180 attempts 4 within 120'],()=>{const b=R.cfg.blockFor;return !!b&&b.time===180&&b.attempts===4&&b.within===120;}),
+    ...LANS.flatMap(l=>[
+      G1(`Name the switch ${l.sw}`,l.sw,'config',[`hostname ${l.sw}`],()=>cf(l.sw).hostname===l.sw),
+      G1(`${l.sw} VLAN 1: ${l.swip} ${l.mask}, turned on`,l.sw,'if:Vlan1',['interface vlan 1',`ip address ${l.swip} ${l.mask}`,'no shutdown'],()=>has(d(l.sw),'Vlan1',l.swip,l.mask)&&up(d(l.sw),'Vlan1')),
+      G1(`${l.sw} default gateway: ${l.gw}`,l.sw,'config',[`ip default-gateway ${l.gw}`],()=>cf(l.sw).defaultGw===l.gw),
+      G1(`${l.sw}: turn off DNS lookup, enable secret Ciscoenpa55, encrypt all plain-text passwords`,l.sw,'config',['no ip domain-lookup','enable secret Ciscoenpa55','service password-encryption'],()=>!cf(l.sw).domainLookup&&cf(l.sw).enableSecret==='Ciscoenpa55'&&cf(l.sw).spe),
+      G1(`${l.sw}: console password Ciscoconpa55, required at login`,l.sw,'line:con',['line console 0','password Ciscoconpa55','login'],()=>lineOK(cf(l.sw).lines.con,'Ciscoconpa55')),
+      G1(`${l.sw}: log idle console and VTY sessions out after 5 minutes`,l.sw,'line:con',['line console 0','exec-timeout 5 0','line vty 0 15','exec-timeout 5 0'],()=>ET(cf(l.sw).lines.con)&&ET(cf(l.sw).lines.vty))]),
+    ...LANS.map(l=>G1(`Test: from ${l.pc}, open www.cisco.srv and www.cisco6.srv in the Web Browser`,l.pc,'pcweb',['www.cisco.srv','www.cisco6.srv'],()=>browsed(d(l.pc),'www.cisco.srv')&&browsed(d(l.pc),'www.cisco6.srv'))),
+    G1(`Test: from ${it.pc}, ping ${st.pc} over IPv4 (${st.pcip}) and IPv6 (${st.v6h})`,it.pc,'pc',[`ping ${st.pcip}`,`ping ${st.v6h}`],()=>pinged(d(it.pc),st.pcip)&&ping6ed(d(it.pc),st.v6h)),
+    G1(`Test: from ${sa.pc}, ping ${it.sw} (${it.swip}) and the DNS server (64.100.0.2)`,sa.pc,'pc',[`ping ${it.swip}`,'ping 64.100.0.2'],()=>pinged(d(sa.pc),it.swip)&&pinged(d(sa.pc),'64.100.0.2')),
+    G1(`Test: from ${st.pc}, SSH to R1 (${st.gw}) as Admin1. Privilege 15 starts you at R1#`,st.pc,'pc',[`ssh -l Admin1 ${st.gw}`,'Admin1pa55'],()=>(d(st.pc).sshOK||[]).some(x=>x.ip===st.gw&&x.user==='Admin1')),
+  ];
+  return {net,tabs:['R1','S1','S2','S3',...LANS.map(l=>l.pc)],
+    intro:`The Skills Integration Challenge, on ${ip(base)}/24 (Staff ${P.hosts[0]} hosts, Sales ${P.hosts[1]}, IT ${P.hosts[2]}, and ${guest.H} for a Guest LAN added later at ${ip(guest.net)}/${32-hb(guest.H)}). Address the PCs and R1 for IPv4 and IPv6, finish R1’s security settings and SSH, set up the three switches, then test with the Web Browser and ping. Central, the ISP, the DNS server and the web server are already configured, and every PC already points at the DNS server (64.100.0.2).`,
+    given:[['Enable secret','Ciscoenpa55'],['Console password','Ciscoconpa55'],['Minimum password length (R1)','10'],['Domain name (R1)','CCNA-lab.com'],['RSA modulus','1024'],
+      ['SSH user (privilege 15)','Admin1'],['SSH user password','Admin1pa55'],['Idle timeout','5 minutes'],['Login block (R1)','180 s after 4 failures in 120 s'],['Web sites','www.cisco.srv · www.cisco6.srv']],
+    table,tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,params:{sic:P.sic,hosts:P.hosts.join(',')}};
 }
 
 // 10.3.4 Connect a Router to a LAN: read show output, address and describe four router interfaces, save, verify.
@@ -514,6 +626,6 @@ function connectRouter(p){
       ['R2','G0/0',`${L3}.1`,'255.255.255.0','N/A'],['R2','G0/1',`${L4}.1`,'255.255.255.0','N/A'],['R2','S0/0/0',W2,'255.255.255.252','N/A'],
       ...pcs.map(([n,a,g])=>[n,'NIC',a,'255.255.255.0',g])],tableHead:['Device','Interface','IP address','Subnet mask','Default gateway'],goals,questions};
 }
-const C={DRILLS,IDNAME,TASKS,CHEAT,scenario,vlsmScenario,subnetTask,connectRouter,finalTask,finalParams,x6,pick,R,navTo,showMe,helpSteps};
+const C={DRILLS,IDNAME,TASKS,CHEAT,scenario,vlsmScenario,subnetTask,connectRouter,finalTask,finalParams,sicTask,sicParams,x6,pick,R,navTo,showMe,helpSteps};
 if(typeof module!=='undefined'&&module.exports)module.exports=C;else root.CS=C;
 })(typeof window!=='undefined'?window:globalThis);
