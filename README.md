@@ -8,7 +8,7 @@ Practice Cisco IOS commands in a forest-green console. In **Drills → Practice 
 
 **Practice Cisco IOS commands on a simulated router and switch, in your browser.**
 
-Type real commands at a router, switch or PC prompt and get IOS's own error messages, plus a short note that explains what went wrong. It covers what an intro networking course covers: getting around the modes, first-time setup, passwords, interfaces, switch management, SSH, login hardening, and saving, backing up and resetting a device. It also works through Cisco Packet Tracer labs: **11.7.5 Subnetting Scenario**, **11.9.3 VLSM Design and Implementation** and **11.5.5 Subnet an IPv4 Network** (from the subnetting and Addressing Table through configuring the devices), **10.3.4 Connect a Router to a LAN**, and **9.3.4 IPv6 Neighbor Discovery** (a Packet Tracer–style simulation mode with an event list). There's also a **Final Skills Exam practice**: the ITN practice skills assessment from subnetting through IPv4/IPv6 addressing, device hardening, SSH and saving.
+Type real commands at a router, switch or PC prompt and get IOS's own error messages, plus a short note that explains what went wrong. It covers what an intro networking course covers: getting around the modes, first-time setup, passwords, interfaces, switch management, SSH, login hardening, and saving, backing up and resetting a device. It also works through Cisco Packet Tracer labs: **11.7.5 Subnetting Scenario**, **11.9.3 VLSM Design and Implementation** and **11.5.5 Subnet an IPv4 Network** (from the subnetting and Addressing Table through configuring the devices), **10.3.4 Connect a Router to a LAN**, **9.3.4 IPv6 Neighbor Discovery** (a Packet Tracer–style simulation mode with an event list), and **17.8.2 Skills Integration Challenge** (VLSM with a reserved Guest subnet, IPv4 + IPv6 on three LANs, SSH with a privilege 15 user, three switches, and a Web Browser that tests DNS over IPv4 and IPv6). There's also a **Final Skills Exam practice**: the ITN practice skills assessment from subnetting through IPv4/IPv6 addressing, device hardening, SSH and saving.
 
 ### ▶ [Try it here](https://christianjkrantz.github.io/no-shutdown/)
 
@@ -53,7 +53,7 @@ One job at a time: the drill names a task ("Give this interface the address 192.
 ![Feedback on a mistyped command in the command console](docs/drills.png)
 
 ### Tasks
-Fourteen multi-step configurations with goals that check the device's state as you work. The console shows the next unfinished goal and, when there are questions, links to the next unanswered one. On phones, the goal sits above the command input and stays in view when the keyboard opens.
+Fifteen multi-step configurations with goals that check the device's state as you work. The console shows the next unfinished goal and, when there are questions, links to the next unanswered one. On phones, the goal sits above the command input and stays in view when the keyboard opens.
 
 | Task | What you configure |
 |---|---|
@@ -70,12 +70,13 @@ Fourteen multi-step configurations with goals that check the device's state as y
 | **VLSM Design, Part 3** | Part 3 of the Cisco Packet Tracer lab 11.9.3: the same jobs, but every subnet has its own mask, so each interface has to match the Addressing Table |
 | **Subnet an IPv4 Network, Part 2** | Part 2 of the Cisco Packet Tracer lab 11.5.5: CustomerRouter's secret, console password, hostname and LAN interfaces, save, both switches' management addresses, both PCs, then the pings |
 | **Connect a Router to a LAN** | The Cisco Packet Tracer lab 10.3.4: log in at the console, read R1 and R2 with `show interfaces`, `show ip interface brief` and `show ip route`, address and describe the four LAN interfaces, save, and answer the handout's questions, each checked against the routers as they are |
-| **Final Skills Exam (practice), Part 2** | The ITN practice skills assessment: STCM's IPv4, IPv6 and link-local addresses and `ipv6 unicast-routing`, four hosts' IPv4 and IPv6 settings, gateway pings, hostnames, enable secret, `service password-encryption`, banner, `security passwords min-length`, console password, SSH on Lab-124 (domain, 1024-bit keys, version 2, local user, SSH-only VTY), SSH in from 124-1, and saving all three devices |
+| **Skills Integration Challenge, Part 2** | Part 2 of the Cisco Packet Tracer lab 17.8.2: the three PCs' IPv4, IPv6 and link-local settings; R1's hostname, `no ip domain-lookup`, enable secret, console password, `security passwords min-length`, `service password-encryption`, banner, three LAN interfaces (IPv4, IPv6, link-local `fe80::1`), SSH with `username Admin1 privilege 15 secret`, `exec-timeout` and `login block-for`; S1–S3's SVI, gateway and basic settings; then the **Web Browser** (`www.cisco.srv` over IPv4, `www.cisco6.srv` over IPv6), pings, and an SSH login that lands straight at `R1#` |
+| **Final Skills Exam (practice), Part 2** | The ITN practice skills assessment: STCM's IPv4, IPv6 and link-local addresses and `ipv6 unicast-routing`, four hosts' IPv4 and IPv6 settings, gateway pings, hostnames, enable secret, `service password-encryption`, banner, `security passwords min-length`, console password, both switches' management address and gateway, SSH on Lab-124 (domain, 1024-bit keys, version 2, local user, SSH-only VTY), SSH in from 124-1, and saving all three devices |
 
 - Every task has new values each time (hostnames, passwords, networks), shown in a "given" table and an addressing table.
 - **Help with the next step** goes in three levels for the next unmet goal, starting from the prompt you're at now: first what to do in plain words (which mode, what the command is for), then the syntax with `<placeholders>`, then the exact commands. Finishing without help earns three stars; each level used costs a little.
 - Tasks from a lab handout also list its questions under the goals, checked against the devices as they are right now; the task is done when the goals and the questions are. A question teaches before it tells: **Hint**, or a wrong answer, opens *where to look*, then the idea behind it. The answer only unlocks after two wrong tries (or every hint and a try), comes with the reasoning, and still has to be typed in.
-- Tasks with several devices have a tab for each one. PCs have an **IP Configuration** form and a **Command Prompt** (`ping`, `ipconfig`, `ssh -l`), like Packet Tracer's Desktop tab. In the practice exam the form also has IPv6 Address, Prefix Length and IPv6 Gateway.
+- Tasks with several devices have a tab for each one. PCs have an **IP Configuration** form and a **Command Prompt** (`ping`, `ipconfig`, `ssh -l`), like Packet Tracer's Desktop tab. In the practice exam the form also has IPv6 Address, Prefix Length and IPv6 Gateway; in 17.8.2 it adds a DNS Server and a Link Local Address, and the PC gets a **Web Browser** too. A page only loads when the name resolves (the PC reaches its DNS server) and the server answers over the right protocol, so a broken IPv6 setting shows up as `Request Timeout` on `www.cisco6.srv` while `www.cisco.srv` still works.
 
 ### Packet Tracer labs
 Pick a lab at the top of the tab. The three subnetting labs run one question at a time, in the handout's order, and finish with the configuration task on the same network. 11.7.5 and 11.9.3 share a two-router topology (R1 and R2, two LANs each, joined by a serial link).
@@ -100,6 +101,11 @@ Pick a lab at the top of the tab. The three subnetting labs run one question at 
 - RTA's console has `show ipv6 neighbors`, `clear ipv6 neighbors`, `show ipv6 interface brief` and `ping`, and its neighbor table holds exactly what the pings taught it.
 - The handout's questions sit under the simulation, checked against what actually happened, with the same hint-first help. Each run uses new prefixes, host addresses and MACs, and the finish line counts how many you answered on your own.
 
+**17.8.2 Skills Integration Challenge.** R1 with three LANs (Staff on G0/0 with S1, Sales on G0/1 with S2, IT on G0/2 with S3) and a serial link to Central, the ISP, and the DNS and web servers.
+- **Part 1:** the subnet table for four subnets, biggest first, each the smallest that fits (network/prefix, mask, first and last usable, broadcast), including the Guest subnet that's only reserved for later. Then the Addressing Table: R1 takes each LAN's first usable address, the switch the second, the PC the last, and the PCs' IPv6 gateway is R1's link-local `fe80::1` (the same on every interface, since a link-local only has to be unique on its own link).
+- **Part 2:** the configuration task above, on the same network.
+- **Your own lab** takes any /24 and four host counts, and **Use the handout's numbers** loads 192.168.0.0/24 with 100, 50, 25 and 25 hosts.
+
 **Final Skills Exam (practice).** The ITN practice skills assessment: the STCM router, Lab-124 with hosts 124-1 and 124-5, and Lab-214 with 214-1 and a DNS server.
 - **Part 1:** subnet the /24 so the first subnet fits Lab 124's hosts and the second, right after it, fits Lab 214's, each wasting the fewest addresses (address/prefix, mask, first and last usable). Then the Addressing Table by the handout's rules: STCM takes the last usable address, the switch the second highest, the hosts the first and fifth usable, and each LAN's IPv4 and IPv6 gateway (the router's link-local, `fe80::a` or `fe80::b`).
 - **Part 2:** the configuration task above, on the same network. Hosts ping their IPv4 and IPv6 gateways; a ping to the other LAN over IPv6 only works once `ipv6 unicast-routing` is on and both hosts point at their link-local gateway.
@@ -123,7 +129,7 @@ https://christianjkrantz.github.io/no-shutdown/?vlsm=192.168.72.0&hosts=50,25,12
 https://christianjkrantz.github.io/no-shutdown/?task=vlsm-scenario&vlsm=192.168.72.0&hosts=50,25,12,6 11.9.3, Part 3
 ```
 
-For 11.7.5, `lab` is the /24 network, `hosts` the addresses each LAN needs, and `r1`/`r2` how many LANs each router has. For 11.9.3, `vlsm` is the /24 and `hosts` the four LANs' host counts in order (R1 G0/0, R1 G0/1, R2 G0/0, R2 G0/1). For 11.5.5, `subnet` is the /24, `hosts` the two LANs' host counts and `spare` the extra subnets (`?subnet=192.168.0.0&hosts=50,40&spare=2`, and `?task=subnet-ipv4&…` for Part 2). For the practice exam, `final` is the /24 and `hosts` the two LANs' host counts (`?final=192.168.1.0&hosts=126,62`, and `?task=final-practice&…` for Part 2). `?lab=nd` opens 9.3.4. `?task=connect-router` opens 10.3.4 on new addresses, and the link it then shows (`&a=…&b=…&c=…&w=…`) reopens those same addresses. Values that don't make a valid lab are ignored and you get a random one.
+For 11.7.5, `lab` is the /24 network, `hosts` the addresses each LAN needs, and `r1`/`r2` how many LANs each router has. For 11.9.3, `vlsm` is the /24 and `hosts` the four LANs' host counts in order (R1 G0/0, R1 G0/1, R2 G0/0, R2 G0/1). For 11.5.5, `subnet` is the /24, `hosts` the two LANs' host counts and `spare` the extra subnets (`?subnet=192.168.0.0&hosts=50,40&spare=2`, and `?task=subnet-ipv4&…` for Part 2). For 17.8.2, `sic` is the /24 and `hosts` the Staff, Sales, IT and Guest host counts (`?sic=192.168.0.0&hosts=100,50,25,25`, and `?task=skills-challenge&…` for Part 2). For the practice exam, `final` is the /24 and `hosts` the two LANs' host counts (`?final=192.168.1.0&hosts=126,62`, and `?task=final-practice&…` for Part 2). `?lab=nd` opens 9.3.4. `?task=connect-router` opens 10.3.4 on new addresses, and the link it then shows (`&a=…&b=…&c=…&w=…`) reopens those same addresses. Values that don't make a valid lab are ignored and you get a random one.
 
 ![The current Packet Tracer question and its reference controls](docs/lab.png)
 
@@ -172,7 +178,7 @@ node tests/solve_tasks.js     # solves every task 25 times with fresh values usi
                               # and checks every drill answer and shortcut is accepted
 python3 tests/test_layout.py  # navigation, cheat sheet, and task goals with a reduced mobile viewport
 python3 tests/test_path.py    # the learning path: lesson gate, first-try scoring, unlocks, checkpoints, every unit, phones
-python3 tests/test_ui.py      # browser tests with Playwright: drills, completing all fourteen tasks by typing,
+python3 tests/test_ui.py      # browser tests with Playwright: drills, completing all fifteen tasks by typing,
                               # lab links and bad values, phone layout, and typed HTML staying text
 python3 tests/test_lab.py     # both Packet Tracer labs: the handout answers, 300 random networks each, feedback
                               # for common mistakes, hints, parts, your own lab, printing, phones, lab ↔ configuration
@@ -180,6 +186,8 @@ python3 tests/test_more_labs.py  # 11.5.5 (every answer, then Part 2), 10.3.4's 
                               # the event list, solicited-node addresses, neighbor tables, every question, phones
 node tests/test_final.js      # the practice exam: the handout's answers, 400 random networks, IPv6 reachability rules
 python3 tests/test_final.py   # the practice exam in the browser: Part 1, Part 2's IPv6 form, IPv6 pings, SSH, phones
+node tests/test_sic.js        # 17.8.2: the handout's answers, 400 random networks, DNS and the Web Browser, IPv6, privilege 15 SSH
+python3 tests/test_sic.py     # 17.8.2 in the browser: Part 1, link-local and DNS fields, the Web Browser, SSH as Admin1, phones
 ```
 
 The browser tests need `pip install playwright` and `playwright install chromium`.

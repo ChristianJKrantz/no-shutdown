@@ -762,6 +762,134 @@ function printFinalHTML(q,num,key){
     <p class="pp-note">Part 2: address STCM (IPv4, IPv6, link-local, ipv6 unicast-routing) and the hosts; hostnames, enable secret Enablepass, service password-encryption, banner “Keep Out”, min-length 10 (router), console password Lineconpass; SSH on Lab-124 (cisco.com, 1024-bit keys, version 2, sshadmin / sshpassword, login local, SSH only), its SVI and gateway; ping each gateway; save.</p></section>`;
 }
 
+/* ---------------- 17.8.2 Skills Integration Challenge ----------------
+   One router (R1) with three LANs (Staff, Sales, IT) and a Guest LAN to be added later, on one /24. Part 1 lays the four
+   subnets out biggest first, each the smallest that fits (network/prefix, mask, first and last usable, broadcast), then fills
+   in the Addressing Table: R1 takes each LAN's first usable address, the switch the second, the PC the last. IPv6 is given
+   (2001:db8:acad::/64, :1::/64, :2::/64; R1 is fe80::1 on every interface). Part 2 is the "skills-challenge" task. */
+const SICPARTS={all:'Part 1'};
+const SICNAMES=['Staff','Sales','IT','Guest'];
+function sicPlan(base,hosts){
+  const subs=hosts.map((H,i)=>{const p=32-hostBits(H);return {i,name:SICNAMES[i],H,p,mask:maskOf(p),size:2**(32-p)};});
+  const order=subs.slice().sort((a,b)=>b.size-a.size||a.i-b.i);let at=base;
+  order.forEach(s=>{s.net=at>>>0;s.first=s.net+1;s.last=s.net+s.size-2;s.bc=s.net+s.size-1;at+=s.size;});
+  const lans=subs.slice(0,3);lans.forEach((l,i)=>{l.ifc=`G0/${i}`;l.sw=`S${i+1}`;l.pc=l.name;l.v6=`2001:db8:acad:${i?i+':':''}:`;});
+  const rows=[];lans.forEach(l=>rows.push({dev:'R1',ifc:l.ifc,role:'rtr',link:l,ip:l.first}));
+  lans.forEach(l=>rows.push({dev:l.sw,ifc:'VLAN 1',role:'sw',link:l,ip:l.first+1,gw:l.first}));
+  lans.forEach(l=>rows.push({dev:l.pc,ifc:'NIC',role:'pc',link:l,ip:l.last,gw:l.first}));
+  return {kind:'sic',base,hosts:hosts.slice(),subs,order,lans,guest:subs[3],rows};
+}
+function sicFits(hs){return hs.length===4&&hs.every(h=>Number.isInteger(h)&&h>=6&&h<=126)&&hs.reduce((a,h)=>a+2**hostBits(h),0)<=256;}
+function sicFrom(netRaw,hostsRaw){
+  const b0=parseIP(String(netRaw||'').trim().replace(/\/24$/,''));
+  if(b0==null||oct(b0,3)!==0)return {err:'The network must be a /24 that ends in .0, like 192.168.0.0.'};
+  const f=oct(b0,0);if(f===0||f===127||f>=224)return {err:'Use a normal unicast network (first octet 1–223, not 127).'};
+  const hs=(Array.isArray(hostsRaw)?hostsRaw:String(hostsRaw||'').split(',')).map(x=>String(x).trim());
+  if(hs.length!==4||!hs.every(x=>/^\d{1,3}$/.test(x)))return {err:'Give four host counts: Staff, Sales, IT and Guest.'};
+  const H=hs.map(Number);
+  if(H.some(h=>h<6))return {err:'Each LAN needs at least 6 hosts.'};
+  if(H.some(h=>h>126))return {err:'A LAN can have at most 126 hosts in a /24 that holds four subnets.'};
+  if(!sicFits(H))return {err:`Those subnets need ${H.reduce((a,h)=>a+2**hostBits(h),0)} addresses, more than the 256 in a /24. Use fewer hosts.`};
+  return {kind:'sic',base:ipStr(b0),hosts:H};
+}
+function sicRandom(){
+  const big=Math.random()<.7,hosts=big?[R(65,126),R(33,62),R(17,30),R(17,30)]:[R(33,62),R(17,30),R(9,14),R(9,14)];
+  return {kind:'sic',base:Math.random()<.6?`192.168.${R(0,255)}.0`:`10.${R(0,255)}.${R(0,255)}.0`,hosts};
+}
+function genSicLab(fixed){
+  const part='all',fx=fixed&&fixed.base?fixed:sicRandom();
+  const L=sicPlan(parseIP(fx.base),fx.hosts.map(Number)),{base,order,lans,rows}=L,P=a=>ipStr(a).replace(/\d+$/,'');
+  const fields=[],add=f=>fields.push(f);
+  order.forEach((l,i)=>{const w=`Step 1 · Subnet table · ${l.name}${l.i===3?' (future)':''}`,prev=order[i-1];
+    add({key:'snet',l,type:'cidr',pre:P(l.net),label:`${l.name}${l.i===3?' (added later)':''} needs ${l.H} hosts. Find its network address and prefix: the smallest subnet that fits, ${i?`starting right after the ${prev.name} subnet`:'starting at the given /24 network address'}.`,where:w,answer:{ip:l.net,p:l.p}});
+    add({key:'smask',l,type:'ip',pre:'255.255.255.',label:`${l.name}: subnet mask in dotted decimal`,where:w,answer:l.mask});
+    add({key:'sfirst',l,type:'ip',pre:P(l.first),label:`${l.name}: first usable host address`,where:w,answer:l.first});
+    add({key:'slast',l,type:'ip',pre:P(l.last),label:`${l.name}: last usable host address`,where:w,answer:l.last});
+    add({key:'sbc',l,type:'ip',pre:P(l.bc),label:`${l.name}: broadcast address`,where:w,answer:l.bc});});
+  const ROLE={rtr:'first usable address',sw:'second usable address',pc:'last usable address'};
+  rows.forEach(r=>{const w=`Step 2 · Addressing Table · ${r.link.name}`;
+    add({key:'aip',r,type:'ip',pre:P(r.ip),label:`${r.dev} ${r.ifc}: the ${ROLE[r.role]} in the ${r.link.name} subnet`,where:w,answer:r.ip});
+    if(r.role==='sw')add({key:'agw',l:r.link,type:'ip',pre:P(r.link.first),label:`IPv4 default gateway for ${r.dev} and the ${r.link.pc} PC`,where:w,answer:r.link.first});});
+  add({key:'v6gw',type:'choice',options:['2001:db8:acad::1','fe80::1','fe80::2','::'],label:'The PCs’ IPv6 default gateway: R1’s G0/0, G0/1 and G0/2 all use the link-local address fe80::1. Which address goes in each PC’s IPv6 Gateway?',where:'Step 2 · Addressing Table · IPv6',answer:'fe80::1'});
+  // ---------- feedback ----------
+  const subOf=u=>order.find(s=>u>=s.net&&u<=s.bc)||null;
+  const why=l=>`${l.H} hosts needs ${hostBits(l.H)} host bits (2<sup>${hostBits(l.H)}</sup> − 2 = ${2**hostBits(l.H)-2}), so the prefix is 32 − ${hostBits(l.H)} = ${G('/'+l.p)}.`;
+  function dCidr(f,v){const c=parseCIDR(v),l=f.l,i=order.indexOf(l),prev=order[i-1];if(c&&c.ip===l.net&&c.p===l.p)return null;
+    if(!c)return `Write it as address/prefix, like ${M(P(l.net)+'0/26')}. ${why(l)}`;
+    if(c.p!==l.p){if(c.p<l.p)return `/${c.p} fits, but wastes addresses: a longer prefix still fits ${l.H} hosts. ${why(l)}`;return `/${c.p} gives only ${Math.max(0,2**(32-c.p)-2)} hosts, fewer than ${l.H}. ${why(l)}`;}
+    if(i&&c.ip===base)return `That’s where the first subnet starts. Lay the subnets out biggest first, each starting at the previous broadcast + 1: ${G(ipStr(l.net))}.`;
+    if(i)return `${prev.name} is ${ipStr(prev.net)}/${prev.p}, a block of ${prev.size}, so ${l.name} starts at ${ipStr(prev.bc)} + 1 = ${G(ipStr(l.net))}.`;
+    return `The biggest subnet goes first, at the network you were given: ${G(ipStr(l.net))}.`;}
+  function dIP(f,v){const u=parseIP(v);if(u===f.answer)return null;if(u==null)return badEntry(v,'ip');
+    const l=f.l||(f.r&&f.r.link);
+    if(f.key==='smask'){const how=`/${l.p} = ${l.p-24} ones in the 4th octet: ${G(ipStr(l.mask))}.`;if(oct(u,3)===l.size)return `${oct(u,3)} is the block size, not the mask. ${how}`;return how;}
+    if(f.key==='sfirst'){if(u===l.net)return `That’s the network address, which no device can use. The first usable is one more: ${G(ipStr(l.first))}.`;return `The first usable is the network address + 1: ${G(ipStr(l.first))}.`;}
+    if(f.key==='slast'){if(u===l.bc)return `That’s the broadcast address. The last usable is one less: ${G(ipStr(l.last))}.`;return `The broadcast is ${ipStr(l.bc)}, so the last usable is one less: ${G(ipStr(l.last))}.`;}
+    if(f.key==='sbc'){if(u===l.bc+1)return `That’s the next subnet’s network address. The broadcast is one less: ${G(ipStr(l.bc))}.`;return `The broadcast is the network address + ${l.size} − 1: ${G(ipStr(l.bc))}.`;}
+    if(f.key==='agw')return u===l.first+1?`That’s the switch. The gateway is R1’s ${l.ifc}, the first usable address: ${G(ipStr(l.first))}.`:`The gateway is R1’s ${l.ifc} on that LAN: ${G(ipStr(l.first))}.`;
+    if(f.key==='aip'){const r=f.r,s=subOf(u),rule=`The ${ROLE[r.role]} in ${ipStr(l.net)}/${l.p}: ${G(ipStr(f.answer))}.`;
+      if(s&&s!==l)return `${ipStr(u)} is in the ${s.name} subnet, but ${r.dev} is on ${l.name}. ${rule}`;
+      if(u===l.bc||u===l.net)return `That’s the ${u===l.net?'network':'broadcast'} address, which no device can use. ${rule}`;
+      if(r.role==='sw'&&u===l.first)return `That’s R1’s address. The switch takes the next one. ${rule}`;
+      if(r.role==='pc'&&u===l.first+1)return `That’s the switch. The PC takes the last usable address. ${rule}`;
+      return rule;}
+    return null;}
+  function dChoice(f,v){if(v===f.answer)return null;
+    if(v==='2001:db8:acad::1')return `That’s R1’s global address on G0/0. It would work for Staff, but the Addressing Table gives the PCs R1’s <b>link-local</b> address as their gateway (${G('fe80::1')}).`;
+    if(v==='fe80::2')return `fe80::2 is the PCs’ own link-local address. The gateway is R1’s: ${G('fe80::1')}.`;
+    return `IPv6 hosts use their router’s link-local address as the gateway. R1 uses ${G('fe80::1')} on all three LANs (a link-local only has to be unique on its own link).`;}
+  const diag=x=>fields.map((f,i)=>{const v=x[i];if(f.type==='cidr')return dCidr(f,v);if(f.type==='choice')return dChoice(f,v);return dIP(f,v);});
+  // ---------- hints ----------
+  const walk=()=>{const st=[];fields.forEach((f,i)=>{const fin=o=>st.push(Object.assign({f:i,tip:''},o));const l=f.l||(f.r&&f.r.link);
+    switch(f.key){
+      case 'snet':{const j=order.indexOf(l);fin({q:`Find the fewest host bits h with 2<sup>h</sup> − 2 ≥ ${l.H}. The prefix is 32 − h.${j?` It starts right after ${order[j-1].name} (${ipStr(order[j-1].net)}/${order[j-1].p}) ends.`:' It starts at the network you were given.'}`,tip:'Hosts per prefix: /25 = 126, /26 = 62, /27 = 30, /28 = 14, /29 = 6.'});break;}
+      case 'smask':fin({q:`Add the place values of the ${l.p-24} ones in the 4th octet (128, 64, 32, 16, 8, 4, 2, 1).`,tip:'Mask ladder: /25 = 128, /26 = 192, /27 = 224, /28 = 240, /29 = 248.'});break;
+      case 'sfirst':fin({q:'The first usable is the network address + 1.'});break;
+      case 'slast':fin({q:'The last usable is one below the broadcast.'});break;
+      case 'sbc':fin({q:`The broadcast is the network address + ${l.size} − 1 (the next subnet starts right after it).`});break;
+      case 'aip':fin({q:`${f.r.dev} gets the ${ROLE[f.r.role]} in ${l.name} (${ipStr(l.first)} to ${ipStr(l.last)} are usable).`});break;
+      case 'agw':fin({q:`The gateway is R1’s interface on that LAN, ${l.ifc}.`});break;
+      case 'v6gw':fin({q:'The Addressing Table gives each PC’s IPv6 default gateway as the router’s link-local address. Check R1’s link-local rows.'});break;
+    }});return st;};
+  // ---------- tables, worked answers ----------
+  const subTable=`<table class="sol chartsol"><tr><th>Subnet</th><th>Hosts</th><th>Network/prefix</th><th>Mask</th><th>Usable</th><th>Broadcast</th></tr>${order.map(l=>`<tr><td>${l.name}${l.i===3?' (future)':''}</td><td>${l.H}</td><td class="mono">${ipStr(l.net)}/${l.p}</td><td class="mono">${ipStr(l.mask)}</td><td class="mono">${ipStr(l.first)} – ${ipStr(l.last)}</td><td class="mono">${ipStr(l.bc)}</td></tr>`).join('')}</table>`;
+  const v6row=r=>r.role==='rtr'?`${r.link.v6}1/64, fe80::1 link-local`:r.role==='pc'?`${r.link.v6}2/64, fe80::2 link-local`:'';
+  const addrTable=rs=>`<table class="sol chartsol"><tr><th>Device</th><th>Interface</th><th>IPv4 address</th><th>Mask</th><th>Gateway</th><th>IPv6</th></tr>${rs.map(r=>`<tr><td>${r.dev}</td><td>${r.ifc}</td><td class="mono">${ipStr(r.ip)}</td><td class="mono">${ipStr(r.link.mask)}</td><td class="mono">${r.gw!=null?ipStr(r.gw)+(r.role==='pc'?' · fe80::1':''):'N/A'}</td><td class="mono">${v6row(r)}</td></tr>`).join('')}</table>`;
+  const explain=`<p><b>Step 1.</b> Biggest first, each the smallest prefix that fits: ${order.map(l=>`${l.name} /${l.p}`).join(', ')}. The Guest subnet is reserved for later.</p>${subTable}<p><b>Step 2.</b> R1 takes each LAN’s first usable address, the switch the second, the PC the last. PCs use R1’s link-local, fe80::1, as their IPv6 gateway.</p>${addrTable(rows)}`;
+  const scen=`Skills Integration Challenge. Subnet <b class="big">${ipStr(base)}/24</b> into four subnets, biggest first, each wasting the fewest addresses:<ul class="lab-req">${L.subs.map(l=>`<li><b>${l.name}</b>: <b>${l.H}</b> hosts${l.i===3?' (a Guest LAN added in the future; record its subnet)':` on R1 ${l.ifc}`}</li>`).join('')}</ul>Then fill in the Addressing Table: R1 gets each LAN’s first usable address, the switch the second, the PC the last. IPv6 is given; R1 is fe80::1 on every interface.`;
+  const topo=`<svg class="topo" viewBox="0 0 640 200" role="img" aria-label="Topology: R1 G0/0 to S1 and the Staff PC, G0/1 to S2 and Sales, G0/2 to S3 and IT; R1 S0/0/1 to Central, then the ISP with the web and DNS servers">
+    <line class="tl wan" x1="300" y1="42" x2="470" y2="42"/><text class="tt" x="330" y="34">S0/0/1</text>
+    <rect class="tsw" x="470" y="28" width="150" height="28" rx="14"/><text class="tn" x="545" y="46" text-anchor="middle">Central · ISP · Web, DNS</text>
+    ${[150,280,410].map((x,i)=>`<line class="tl" x1="280" y1="42" x2="${x}" y2="112"/><line class="tl" x1="${x}" y1="136" x2="${x}" y2="166"/>
+    <text class="tt" x="${(280+x)/2+(x<280?-6:6)}" y="82" text-anchor="${x<280?'end':'start'}">G0/${i}</text>
+    <rect class="tsw" x="${x-26}" y="112" width="52" height="24" rx="4"/><text class="tn" x="${x}" y="128" text-anchor="middle">S${i+1}</text>
+    <rect class="tpc" x="${x-30}" y="166" width="60" height="26" rx="3"/><text class="tn" x="${x}" y="183" text-anchor="middle">${SICNAMES[i]}</text>`).join('')}
+    <circle class="trt" cx="280" cy="42" r="22"/><text class="tn" x="280" y="47" text-anchor="middle">R1</text></svg>`;
+  function sheet(ctx){
+    const {end,cur,miss,justDone,ipCell}=ctx,done=j=>j<end,cls=j=>`${miss[j]?' miss':''}${j===justDone?' pop':''}`,upto=Math.max(end-1,cur);
+    const val=j=>{const g=fields[j];return g.type==='ip'?ipCell(g.answer):g.type==='cidr'?`${ipStr(g.answer.ip)}/${g.answer.p}`:String(g.answer);};
+    const cell=j=>j==null||j<0?'':done(j)?`<span class="fs-cv${cls(j)}">${val(j)}</span>`:j===cur?'<span class="fs-cur">?</span>':'';
+    const find=(key,pred)=>{const j=fields.findIndex(g=>g.key===key&&(!pred||pred(g)));return j<0?null:j;};
+    const out=[];
+    const subRows=order.filter(l=>find('snet',g=>g.l===l)<=upto);
+    if(subRows.length)out.push(`<div class="fs-sec">Subnet table</div><div class="tablewrap"><table class="fs-chart"><tr><th>Subnet</th><th>Network</th><th>Mask</th><th>First</th><th>Last</th><th>Broadcast</th></tr>${subRows.map(l=>`<tr><td class="fs-rl">${l.name}</td>${['snet','smask','sfirst','slast','sbc'].map(k=>`<td>${cell(find(k,g=>g.l===l))}</td>`).join('')}</tr>`).join('')}</table></div>`);
+    const rs=rows.filter(r=>find('aip',g=>g.r===r)<=upto);
+    if(rs.length)out.push(`<div class="fs-sec">Addressing Table</div><div class="tablewrap"><table class="fs-chart"><tr><th>Device</th><th>Interface</th><th>IPv4</th><th>Gateway</th></tr>${rs.map(r=>`<tr><td class="fs-rl">${r.dev}</td><td>${r.ifc}</td><td>${cell(find('aip',g=>g.r===r))}</td><td>${r.role==='rtr'?'<span class="dim">N/A</span>':cell(find('agw',g=>g.l===r.link))}</td></tr>`).join('')}</table></div>`);
+    return out.length?`<div class="fsheet">${out.join('')}</div>`:'';
+  }
+  return {kind:'sic',part,L,fields,title:'17.8.2 Skills Integration Challenge',prompt:`${scen}${topo}`,diag,walk,explain,sheet,subTable,addrTable,params:{sic:ipStr(base),hosts:L.hosts.join(',')}};
+}
+function printSicHTML(q,num,key){
+  const L=q.L,v=x=>key?ipStr(x):'';
+  return `<section class="pp pp-lab"><div class="pp-head"><b>Lab ${num}</b><span class="pp-given">${ipStr(L.base)}/24</span></div>
+    <p class="pp-intro">Subnet ${ipStr(L.base)}/24 biggest first, each subnet the smallest that fits: ${L.subs.map(l=>`${l.name} ${l.H} hosts`).join(', ')} (Guest is added later).</p>
+    <table class="pp-chart pp-addr"><tr><th>Subnet</th><th>Hosts</th><th>Network/prefix</th><th>Mask</th><th>First usable</th><th>Last usable</th><th>Broadcast</th></tr>${L.order.map(l=>`<tr><td>${l.name}</td><td>${l.H}</td><td>${key?ipStr(l.net)+'/'+l.p:''}</td><td>${v(l.mask)}</td><td>${v(l.first)}</td><td>${v(l.last)}</td><td>${v(l.bc)}</td></tr>`).join('')}</table>
+    <h4>Addressing Table</h4><table class="pp-chart pp-addr"><tr><th>Device</th><th>Interface</th><th>IPv4 address</th><th>Subnet mask</th><th>Default gateway</th></tr>${L.rows.map(r=>`<tr><td>${r.dev}</td><td>${r.ifc}</td><td>${v(r.ip)}</td><td>${v(r.link.mask)}</td><td>${key?(r.gw!=null?ipStr(r.gw):'N/A'):''}</td></tr>`).join('')}</table>
+    <p class="pp-note">Rules: R1 takes each LAN’s first usable address, the switch the second, the PC the last. IPv6: 2001:db8:acad::/64 (Staff), :1::/64 (Sales), :2::/64 (IT); R1 is ::1 and fe80::1, the PCs ::2 and fe80::2, with fe80::1 as their gateway.</p>
+    <p class="pp-note">Part 2: the PCs’ IPv4 and IPv6 settings; R1’s hostname, no ip domain-lookup, enable secret Ciscoenpa55, console password Ciscoconpa55, min-length 10, service password-encryption, banner, its three LAN interfaces, SSH (CCNA-lab.com, 1024-bit keys, Admin1 privilege 15 / Admin1pa55, SSH only, login local), exec-timeout 5 and login block-for 180 attempts 4 within 120; on S1–S3 the hostname, SVI, gateway, no ip domain-lookup, enable secret, console password, exec-timeout 5 and service password-encryption; then browse to www.cisco.srv and www.cisco6.srv and ping.</p></section>`;
+}
+
+
 // typed answers: an IP field shows its first three octets, so a bare last octet (".33" or "33") is enough
 function expand(f,raw){if(!f||!f.pre||raw==null)return raw;
   if(f.type==='cidr'){const m=String(raw).trim().match(/^\.?(\d{1,3})(\s*\/\s*\d{1,2})?$/);return m?f.pre+m[1]+(m[2]||''):raw;}
@@ -778,6 +906,6 @@ function isRight(f,v){
 const show=f=>f.type==='ip'?ipStr(f.answer):f.type==='cidr'?cidr(f.answer.ip,f.answer.p):f.type==='multi'?f.answer.join(', '):String(f.answer);
 // the hint steps for each question: walk() lists steps in order, and a step with f closes question f
 function hintsFor(q){const out=q.fields.map(()=>[]);let buf=[];q.walk().forEach(s=>{buf.push(s);if(s.f!=null){out[s.f]=buf;buf=[];}});return out;}
-const api={LABPARTS,VLSMPARTS,SUBPARTS,FINALPARTS,genFinalLab,finalFrom,printFinalHTML,finalPlan,genSubLab,subFrom,printSubHTML,subPlan,labFrom,vlsmFrom,genLab,genVlsmLab,printLabHTML,printVlsmHTML,vlsmPlan,hostBits,topoSVG,expand,isRight,show,hintsFor,ipStr,oct,parseIP,bin8,esc,isBlank};
+const api={LABPARTS,VLSMPARTS,SUBPARTS,FINALPARTS,SICPARTS,genSicLab,sicFrom,printSicHTML,sicPlan,genFinalLab,finalFrom,printFinalHTML,finalPlan,genSubLab,subFrom,printSubHTML,subPlan,labFrom,vlsmFrom,genLab,genVlsmLab,printLabHTML,printVlsmHTML,vlsmPlan,hostBits,topoSVG,expand,isRight,show,hintsFor,ipStr,oct,parseIP,bin8,esc,isBlank};
 if(typeof module!=='undefined')module.exports=api;else window.LAB=api;
 })();

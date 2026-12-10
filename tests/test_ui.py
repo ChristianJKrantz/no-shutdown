@@ -31,7 +31,7 @@ def _goals(pg):
     for gi in range(n):
         g = pg.evaluate(f'''(()=>{{const t=NS.Tasks.t,g=t.goals[{gi}],d=t.net.devices[g.dev];
             const sec={{}};Object.values(t.net.devices).forEach(x=>{{if(x.cfg)sec[x.cfg.hostname]=x.cfg.enableSecret;}});
-            return {{dev:g.dev,where:g.where,text:g.text,done:!!g.check(t.net),steps:g.where==='pcip'?[]:NS.CS.showMe(g,d),sec}};}})()''')
+            return {{dev:g.dev,where:g.where,text:g.text,done:!!g.check(t.net),steps:g.where==='pcip'||g.where==='pcweb'?[]:NS.CS.showMe(g,d),sec}};}})()''')
         if g['done']: continue
         pg.click(f'.tmain .dtabs[role=tablist] button[data-dev="{g["dev"]}"]')
         if g['where'] == 'pcip':
@@ -42,6 +42,13 @@ def _goals(pg):
             m6 = re.search(r'IPv6 (\S+)/(\d+), gateway (\S+)', g['text'])
             if m6:
                 for k, v in zip(['ip6', 'p6', 'gw6'], m6.groups()): pg.fill(f'.tmain .pcpanel:visible input[id$="-{k}"]', v)
+            ll = re.search(r'link-local (\S+)', g['text'])
+            if ll: pg.fill('.tmain .pcpanel:visible input[id$="-ll6"]', ll.group(1))
+            continue
+        if g['where'] == 'pcweb':  # the Web Browser: open each site
+            pg.click('.tmain .pcpanel:visible .pct button:has-text("Web Browser")')
+            for u in pg.evaluate(f'NS.Tasks.t.goals[{gi}].cmds'):
+                pg.fill('.tmain .pcpanel:visible .webform input', u); pg.click('.tmain .pcpanel:visible .webform button:has-text("Go")')
             continue
         if pg.locator('.tmain .pcpanel:visible').count():
             pg.click('.tmain .pcpanel:visible .pct button:has-text("Command Prompt")')
