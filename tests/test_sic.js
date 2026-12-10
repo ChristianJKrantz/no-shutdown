@@ -58,6 +58,13 @@ ok(t.goals.find(g=>/SSH to R1/.test(g.text)).check(n),'the SSH goal ticks');
 const short=[];run(R,['conf t']);R.out=[];I.run(R,'username Bob privilege 15 secret short',n);ok(!R.cfg.users.Bob&&/too short/.test(R.out.map(x=>x.t).join('')),'min-length 10 also applies to username secrets');
 S.out=[];I.run(S,'ipconfig',n);S.ll6='fe80::2';S.out=[];I.run(S,'ipconfig',n);ok(/FE80::2/.test(S.out.map(x=>x.t).join('')),'ipconfig shows a link-local address set by hand');
 
+// common slips with the new commands get a teaching note
+const Rx=I.newDevice('router','R9');['enable','conf t'].forEach(c=>I.run(Rx,c));const say=c=>{Rx.out=[];I.run(Rx,c);return Rx.out.map(x=>x.t).join(' ');};
+ok(/unicast-routing, with a dash/.test(say('ipv6 unicast routing')),'ipv6 unicast routing (no dash) gets a note');
+ok(/privilege first/.test(say('username Admin1 secret Admin1pa55 privilege 15'))&&Rx.cfg.users.Admin1.priv==null,'privilege typed after the secret is explained (it became part of the password)');
+I.run(Rx,'int g0/0');ok(/Incomplete/.test(say('ipv6 address 2001:db8:acad::1'))&&/\/64/.test(say('ipv6 address 2001:db8:acad::1')),'a global IPv6 address without /64 is incomplete, with a note');
+ok(/link-local at the end/.test(say('ipv6 address fe80::1')),'fe80::1 without link-local gets a note');
+
 // the practice exam also sets up Lab-214's management address and gateway now (the .pka grades them)
 const F=C.TASKS.find(x=>x.id==='final-practice').build({final:'192.168.1.0',hosts:'126,62'});
 ok(F.goals.some(g=>/^Lab-214 VLAN 1: 192\.168\.1\.189 255\.255\.255\.192/.test(g.text))&&F.goals.some(g=>g.text==='Lab-214 default gateway: 192.168.1.190'),'practice exam: Lab-214 VLAN 1 and default gateway goals');

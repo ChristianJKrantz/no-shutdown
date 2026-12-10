@@ -46,7 +46,7 @@ One job at a time: the drill names a task ("Give this interface the address 192.
 - **Any abbreviation IOS would accept counts.** `int g0/0`, `no shut`, `conf t` and `copy run start` are checked by the same parser the console uses, not compared to a fixed answer.
 - **Wrong answers get the real error**: the `^` marker under the bad word, `% Incomplete command`, or `% Ambiguous command`, plus a note when it's a common mistake (a `/24` instead of a dotted mask, `ip default gateway` without the dash, a config command typed at `R1#`).
 - **A real command that does the wrong thing** gets told what it would do instead.
-- 45 drills in 8 topics: Modes, Basic setup, Passwords, Interfaces, SSH, Security, Save & reset, Verify. Pick a topic or mix them all. Values are random every time, and missed drills come back a few questions later.
+- 49 drills in 8 topics: Modes, Basic setup, Passwords, Interfaces, SSH, Security, Save & reset, Verify. Pick a topic or mix them all. Values are random every time, and missed drills come back a few questions later.
 - **Hint** gives a clue or shows the command format with placeholders such as `ip address <address> <mask>`. Use **Show answer** to see the complete command. Using help ends the streak and adds the command to the review queue.
 - Streak, best streak and accuracy are shown at the top of each drill and saved in your browser. The Tasks tab shows how many tasks you've finished.
 
