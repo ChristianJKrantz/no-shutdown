@@ -688,7 +688,7 @@ const Lab=(()=>{
         el('div',{class:'dacts'},el('button',{class:'btn primary',type:'button',text:`${KINDS[kind].cfg}: configure the devices →`,onclick:toPart2}),el('button',{class:'btn',type:'button',text:'New lab',onclick:()=>load(null)}),pr?el('button',{class:'btn ghost',type:'button',text:'Same network again',onclick:()=>load(pr)}):null));return;}
     const f=q.fields[k],n=q.fields.length;
     const inp=el('input',{id:'labIn','aria-label':f.label,'aria-describedby':'labFormat',autocomplete:'off',autocapitalize:'off',spellcheck:'false',inputmode:f.type==='cidr'?'text':f.type==='ip'?'decimal':'numeric',enterkeyhint:'done',
-      placeholder:f.type==='cidr'?(f.pre?'Last octet/prefix':'Address/prefix'):f.type==='ip'?(f.pre?'Last octet':'IPv4 address'):null});
+      placeholder:f.type==='cidr'?(f.pre?'4th octet/prefix':'Address/prefix'):f.type==='ip'?(f.pre?'4th octet':'IPv4 address'):null});
     if(keep?.k===k)inp.value=keep.v;
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check();}});
     const hs=LAB.hintsFor(q)[k]||[];
@@ -704,8 +704,8 @@ const Lab=(()=>{
       bits:'Enter eight binary digits, including any leading zeros.',
       bin32:'Enter all 32 binary digits. Dots between octets are optional.',
       num:'Enter a whole number.',
-      ip:f.pre?'Enter the last octet, or the full dotted-decimal value.':'Enter the full dotted-decimal value.',
-      cidr:f.pre?'Enter the last octet and prefix length (for example, 64/27). You can also enter the full address with its prefix.':'Enter the IPv4 address followed by a slash and the prefix length.'
+      ip:f.pre?`${f.pre} is filled in. Enter the fourth octet, or the full dotted-decimal value.`:'Enter the full dotted-decimal value.',
+      cidr:f.pre?`${f.pre} is filled in. Type the fourth octet of the subnet’s network address, a slash, and the prefix length (for example, 64/27 for ${f.pre}64/27). You can also enter the full address with its prefix.`:'Enter the network address followed by a slash and the prefix length.'
     }[f.type];
     box.append(el('div',{class:'dmeta'},el('span',{text:`Question ${k+1} of ${n} · ${f.where}`}),el('span',{text:`${first} first-try`})),
       el('div',{class:'lab-prog'},el('i',{style:`width:${Math.round(100*k/n)}%`})),
